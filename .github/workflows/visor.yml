@@ -105,6 +105,7 @@ jobs:
           mkdir -p "$W"
           ln -sf ../visor-g2check.service  "$W/visor-g2check.service"
           ln -sf ../visor-firstboot.service "$W/visor-firstboot.service"
+          ln -sf ../visor-broker.service "$W/visor-broker.service"
           ln -sf /usr/lib/systemd/system/nftables.service "$W/nftables.service"
           # Debian's systemd-firstboot (interactive wizard) blocks the boot
           # waiting for console answers — the appliance has no first-boot
