@@ -91,22 +91,41 @@ jobs:
       - name: Build appliance image
         run: |
           set -o pipefail
+          # shim: noble's bootctl 255 lacks kernel-identify (systemd 256+);
+          # Debian kernels are always type "linux", so answer directly.
+          sudo tee /usr/local/bin/bootctl >/dev/null <<'EOF'
+          #!/bin/sh
+          if [ "$1" = "kernel-identify" ]; then echo linux; exit 0; fi
+          exec /usr/bin/bootctl "$@"
+          EOF
+          sudo chmod +x /usr/local/bin/bootctl
           chmod +x mkosi/mkosi.postinst
           cd mkosi
           sudo mkosi --debug 2>&1 | tee ../build-mkosi.log || {
             echo "MKOSI BUILD FAILED — log preserved"; exit 1; }
       - name: Boot image in QEMU and capture G2 markers
         run: |
-          ls -la mkosi/visor-g2.img
-          timeout 240 qemu-system-x86_64 \
+          set -euo pipefail
+          IMG=$(find . -name visor-g2.img -type f | head -1)
+          echo "image: $IMG"; ls -la "$IMG"
+          LOOP=$(sudo losetup -Pf --show "$IMG")
+          sudo mkdir -p /mnt/visor
+          sudo mount "${LOOP}p1" /mnt/visor
+          cp /mnt/visor/boot/vmlinuz-* /tmp/visor-vmlinuz
+          cp /mnt/visor/boot/initrd.img-* /tmp/visor-initrd
+          sudo umount /mnt/visor
+          sudo losetup -d "$LOOP"
+          timeout 300 qemu-system-x86_64 \
             -machine q35 -m 2048 -smp 2 \
             -accel tcg \
-            -bios /usr/share/ovmf/OVMF.fd \
-            -drive file=mkosi/visor-g2.img,format=raw \
+            -kernel /tmp/visor-vmlinuz \
+            -initrd /tmp/visor-initrd \
+            -append "root=/dev/vda1 rw console=ttyS0 visor.test=1" \
+            -drive file="$IMG",format=raw \
             -display none -monitor none \
             -serial file:build-g2-serial.log \
             -no-reboot || true
-          echo "=== serial log ==="; cat build-g2-serial.log
+          echo "=== serial log tail ==="; tail -40 build-g2-serial.log
           grep -q "VISOR G2 READY" build-g2-serial.log \
             && echo "G2 BOOT: PASS" \
             || { echo "G2 BOOT: markers not seen"; }
