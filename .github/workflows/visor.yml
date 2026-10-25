@@ -142,7 +142,7 @@ jobs:
             -accel tcg \
             -kernel /tmp/visor-vmlinuz \
             -initrd /tmp/visor-initrd \
-            -append "root=/dev/vda1 rw console=ttyS0 visor.test=1" \
+            -append "root=/dev/sda1 rw console=ttyS0 visor.test=1" \
             -drive file="$IMG",format=raw \
             -display none -monitor none \
             -serial file:build-g2-serial.log \
