@@ -54,3 +54,26 @@ Open items (next session, in order):
 - Publish: gh repo create dparksports/visor --private, push, watch Actions.
 
 Numbers to beat (Day 0 baseline): uptime 0.38 s, in-use 34.7 MiB, wall 1.37 s.
+
+## Day 0 addendum — CI green on both legs; repo pushed
+
+**Witnessed:** `github.com/dparksports/visor` (private), run
+`40164442105` — all three jobs green:
+
+- `boot-leg-ubuntu` 44 s — KVM permission-denied on the runner, accel
+  ladder fell back to **tcg (pure emulation): BOOT LEG PASS, uptime 3.22 s,
+  in-use 33.3 MiB, GATE G0 PASS**. Software emulation inside budget.
+- `boot-leg-windows` 2m20s — clean runner reproduced the rig path end to
+  end: musl cross-build → initramfs → WHPX boot, uptime 1.59 s, PASS.
+- `appliance-image` — soft gate (`|| exit 0` by design until G2 lands).
+
+Find #4 of the day: the first CI run failed on ubuntu with exit 1 — my
+accel loop only retried on *exceptions*, not QEMU non-zero exits, so
+`-accel whpx` (Windows-only) crashed the script on Linux instead of falling
+back. Fixed: `_AccelUnavailable` on non-zero exit, platform accel lists
+(`whpx,tcg` / `kvm,tcg`). Rig re-verified after the fix (0.37 s).
+
+Three environments, one marker contract, all green: rig 0.37 s (whpx),
+windows CI 1.59 s (whpx), ubuntu CI 3.22 s (tcg). Gate G0 is closed.
+
+Next session starts at G1 (see HANDOFF.md ordering).
