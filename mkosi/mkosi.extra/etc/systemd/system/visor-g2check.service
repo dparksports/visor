@@ -7,7 +7,8 @@ ConditionKernelCommandLine=visor.test=1
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/visor-g2check.sh
-TimeoutStartSec=120
+# the G3 update action dd-copies a whole root partition before poweroff
+TimeoutStartSec=1800
 StandardOutput=journal
 StandardError=journal
 

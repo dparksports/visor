@@ -41,6 +41,35 @@ else
   mark "g2.nft_default_drop fail"; FAIL=1
 fi
 
+# ---- G3: slot identity, version, data partition, update/rollback actions ----
+SRC=$(/usr/bin/findmnt -n -o SOURCE / 2>/dev/null)
+case "$SRC" in
+  /dev/sda1) SLOT=A ;;
+  /dev/sda2) SLOT=B ;;
+  *) SLOT=? ;;
+esac
+mark "g3.slot=$SLOT"
+mark "g3.version=$(cat /etc/visor-version 2>/dev/null || echo 0)"
+if /usr/sbin/blkid /dev/sda3 2>/dev/null | grep -q 'TYPE="ntfs"'; then
+  mark "g3.data_ntfs ok"
+else
+  mark "g3.data_ntfs fail"; FAIL=1
+fi
+if grep -q 'visor.update=1' /proc/cmdline 2>/dev/null; then
+  if /usr/local/sbin/visor-update.sh > /dev/console 2>&1; then
+    mark "g3.update_done"
+  else
+    mark "g3.update_fail"; FAIL=1
+  fi
+fi
+if grep -q 'visor.rollback=1' /proc/cmdline 2>/dev/null; then
+  if /usr/local/sbin/visor-rollback.sh > /dev/console 2>&1; then
+    mark "g3.rollback_done"
+  else
+    mark "g3.rollback_fail"; FAIL=1
+  fi
+fi
+
 # compositor: launch labwc headless as the appliance user; alive after 5 s = ok
 if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   su -s /bin/sh -c '

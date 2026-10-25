@@ -162,6 +162,8 @@ jobs:
           echo "G2 in-use: ${IN_USE} MiB (budget 512)"
           [ "$IN_USE" -lt 512 ] || { echo "G2: memory budget exceeded"; ok=0; }
           [ "$ok" = 1 ] && echo "GATE G2: PASS" || { echo "GATE G2: FAIL"; exit 1; }
+      - name: G3 appliance gate (A/B slots + atomic update + rollback)
+        run: python3 test/gate_g3.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
