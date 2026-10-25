@@ -1,0 +1,64 @@
+# visorOS
+
+**The desktop face of harnessOS — a Windows-polished, agent-first Linux
+appliance: ridiculous boot, quarter-gig idle, default-deny networking, and
+every agent action journaled through the frozen harnessOS protocol.**
+
+visor is not another distro with a theme. It is an appliance image (immutable
+base, atomic updates, zero background daemons) whose agent subsystem is
+[harnessOS](https://github.com/dparksports/harnessOS) — the ledger-first
+reference monitor and hash-chained journal — consumed as a service, never
+forked. The human surface is a Fluent-styled Wayland desktop that feels like
+Windows; the trust surface is a capability-granted, egress-firewalled,
+fully-audited agent runtime.
+
+## Status
+
+**Iteration 0 — GREEN (2026-10-24).** The boot leg boots on the rig:
+
+```
+$ python scripts/fetch_assets.py all      # Debian 6.1 LTS kernel + Alpine minirootfs
+$ cargo build --release --target x86_64-unknown-linux-musl  (in init/)
+$ python scripts/mkinitramfs.py           # own Rust init as PID 1
+$ python scripts/boot_test.py
+BOOT LEG: PASS        uptime-to-marker 0.38 s, ~35 MiB in use, clean poweroff
+```
+
+What exists: the whole pipeline runs on the Windows rig (QEMU 11.1 + WHPX)
+and in CI (ubuntu). What does not exist yet: the desktop, the VM subsystem,
+the broker wiring — see [PROGRESS.md](PROGRESS.md) and the ladder below.
+
+## The ladder (exit criteria, not dates)
+
+| Gate | Exit criterion |
+|---|---|
+| **G0 — boot leg** | own init as PID 1, marker contract, measured boot, clean poweroff. **DONE 2026-10-24** |
+| G1 — hardening leg | sysctl + nftables default-deny egress + kernel-cmdline hardening applied in-image, asserted by a guest-side check run in QEMU |
+| G2 — desktop leg | labwc + waybar + wofi + Firefox ESR boot to an interactive session in ≤ 512 MiB with policies.json telemetry-off, screenshot as evidence |
+| G3 — appliance leg | squashfs read-only root, A/B partitions, atomic update + rollback demonstrated by boot_test on both slots |
+| G4 — Windows leg | unattended Windows VM provisioning (local account, telemetry-off playbook), snapshot/update/rollback, egress fence |
+| G5 — agent leg | harnessOS consumed via its service API; agents sandboxed (bubblewrap) behind capability grants; review cards render journal records; audit chain verifies |
+| G6 — product | daily-usable machine for the author; iteration gallery auto-published |
+
+## Layout
+
+```
+scripts/    fetch_assets.py, mkinitramfs.py, boot_test.py   (rig + CI)
+init/       Rust static init (x86_64-unknown-linux-musl)     PID 1, marker contract
+config/     sysctl, nftables, firefox policy, labwc/waybar, Fluent tokens
+mkosi/      full appliance image definition (built in CI)
+docs/       BROKER-SEAM.md — the harnessOS consumption contract
+test/       exit-criteria assertions (growing per gate)
+```
+
+## Contracts
+
+- **Marker contract v1** (`SPEC-BOOT.md`): the boot leg's serial output. A
+  change to marker lines is a protocol break and bumps the version.
+- **harnessOS protocol v1** stays frozen upstream; visor consumes, never
+  forks. See `docs/BROKER-SEAM.md`.
+
+## Exit-code contract
+
+House style: `0` ok, `1` usage, `2` failure. Every script obeys it; CI gates
+on it.

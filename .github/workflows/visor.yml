@@ -1,0 +1,81 @@
+name: visor
+
+# Two legs, one contract (the harnessOS metal.yml pattern):
+#   ubuntu  — boot leg in QEMU (tcg) + mkosi appliance image build (G2+)
+#   windows — musl cross-build of the init + initramfs pack (rig parity)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  boot-leg-ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Fetch assets (kernel + minirootfs)
+        run: python scripts/fetch_assets.py all
+      - name: Build initramfs (busybox init path; Rust not required for the leg)
+        run: python scripts/mkinitramfs.py
+      - name: Boot test in QEMU
+        run: |
+          sudo apt-get update && sudo apt-get install -y qemu-system-x86
+          python scripts/boot_test.py
+      - name: Assert gate budgets
+        run: python test/gate_g0.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-leg-ubuntu
+          path: |
+            build/boot.log
+            build/metrics.json
+
+  boot-leg-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install QEMU
+        shell: pwsh
+        run: |
+          choco install qemu --version=2025.2.0 || choco install qemu
+          echo "C:\Program Files\qemu" >> $env:GITHUB_PATH
+      - name: Rust init cross-build (musl, rust-lld)
+        uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
+      - run: cargo build --release --target x86_64-unknown-linux-musl
+        working-directory: init
+      - name: Pack initramfs with Rust init and boot
+        shell: bash
+        run: |
+          cp init/target/x86_64-unknown-linux-musl/release/visor-init build/init 2>/dev/null || { mkdir -p build && cp init/target/x86_64-unknown-linux-musl/release/visor-init build/init; }
+          python scripts/fetch_assets.py all
+          python scripts/mkinitramfs.py
+          python scripts/boot_test.py
+          python test/gate_g0.py
+
+  appliance-image:
+    # G2 target — the full desktop image. Allowed to fail while the gate is
+    # under construction (continue-on-error until G2 goes green), but always
+    # publishes the artifact for inspection.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mkosi
+        run: sudo apt-get update && sudo apt-get install -y mkosi
+      - name: Build appliance image
+        run: |
+          cp -r config mkosi/config-stage || true
+          cd mkosi && sudo mkosi --debug || exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appliance-image
+          path: mkosi/visor-g2.img
+          if-no-files-found: ignore

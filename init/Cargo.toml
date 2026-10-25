@@ -1,0 +1,15 @@
+[package]
+name = "visor-init"
+version = "0.1.0"
+edition = "2021"
+
+# Zero dependencies by design: the init talks to the kernel via raw syscalls
+# so the musl cross-build from any host is nothing but rustc + rust-lld.
+[dependencies]
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+strip = true
+codegen-units = 1

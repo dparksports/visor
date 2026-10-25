@@ -1,0 +1,4 @@
+# Cross-build the static init from any host (including Windows): rust-lld
+# ships with the toolchain and the musl target is self-contained.
+[target.x86_64-unknown-linux-musl]
+linker = "rust-lld"

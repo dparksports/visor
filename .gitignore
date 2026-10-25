@@ -1,0 +1,13 @@
+# build artifacts (assets are fetched, never committed — 70MB of kernel)
+build/
+!build/.gitkeep
+
+# rust
+init/target/
+**/__pycache__/
+*.pyc
+
+# editor
+*.swp
+.idea/
+.vscode/

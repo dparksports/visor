@@ -1,0 +1,33 @@
+{
+  "_comment": "visorOS Firefox ESR policy — the platform makes no exceptions for the browser's telemetry either. Installed to /etc/firefox/policies/policies.json at G2.",
+  "policies": {
+    "DisableTelemetry": true,
+    "DisableFirefoxStudies": true,
+    "DisablePocket": true,
+    "DisableScreenshotsAppService": true,
+    "DisableSetDesktopBackground": false,
+    "DisableFeedbackCommands": true,
+    "DisableForgetAboutSite": false,
+    "CaptivePortal": false,
+    "DNSOverHTTPS": { "Enabled": true, "ProviderURL": "https://cloudflare-dns.com/dns-query", "Locked": false },
+    "HardwareAcceleration": true,
+    "BackgroundAppUpdate": false,
+    "DisableAppUpdate": false,
+    "OverrideFirstRunPage": "",
+    "OverridePostUpdatePage": "",
+    "DontCheckDefaultBrowser": true,
+    "PromptForDownloadLocation": false,
+    "Extensions": { "Install": [], "Uninstall": ["mozilla-webcompat@mozilla.org"] },
+    "EnableTrackingProtection": { "Value": true, "Locked": false, "Cryptomining": true, "Fingerprinting": true },
+    "FirefoxHome": { "Search": true, "TopSites": false, "Highlights": false, "Pocket": false, "Snippets": false, "Locked": true },
+    "FirefoxSuggest": { "WebSuggestions": false, "SponsoredSuggestions": false, "ImproveSuggest": false },
+    "UserMessaging": { "ExtensionRecommendations": false, "FeatureRecommendations": false, "UrlbarInterventions": false, "SkipOnboarding": true },
+    "SearchSuggestEnabled": false,
+    "SanitizeOnShutdown": { "Cache": false, "Cookies": false, "Downloads": false, "FormData": false, "History": false, "Sessions": false },
+    "Homepage": { "StartPage": "homepage", "URL": "about:blank" },
+    "NoDefaultBookmarks": true,
+    "DisableProfileRefresh": true,
+    "DisableSafeMode": false,
+    "Permissions": { "Location": { "BlockNewRequests": true }, "Notifications": { "BlockNewRequests": true } }
+  }
+}
