@@ -42,31 +42,35 @@ else
 fi
 
 # ---- G3: slot identity, version, data partition, update/rollback actions ----
-SRC=$(/usr/bin/findmnt -n -o SOURCE / 2>/dev/null)
-case "$SRC" in
-  /dev/sda1) SLOT=A ;;
-  /dev/sda2) SLOT=B ;;
-  *) SLOT=? ;;
-esac
-mark "g3.slot=$SLOT"
-mark "g3.version=$(cat /etc/visor-version 2>/dev/null || echo 0)"
-if /usr/sbin/blkid /dev/sda3 2>/dev/null | grep -q 'TYPE="ntfs"'; then
-  mark "g3.data_ntfs ok"
-else
-  mark "g3.data_ntfs fail"; FAIL=1
-fi
-if grep -q 'visor.update=1' /proc/cmdline 2>/dev/null; then
-  if /usr/local/sbin/visor-update.sh > /dev/console 2>&1; then
-    mark "g3.update_done"
+# Only on the appliance disk (meta partition sda4 exists). The G2 image is
+# single-partition; its gate must not see these markers fail.
+if [ -b /dev/sda4 ]; then
+  SRC=$(/usr/bin/findmnt -n -o SOURCE / 2>/dev/null)
+  case "$SRC" in
+    /dev/sda1) SLOT=A ;;
+    /dev/sda2) SLOT=B ;;
+    *) SLOT=? ;;
+  esac
+  mark "g3.slot=$SLOT"
+  mark "g3.version=$(cat /etc/visor-version 2>/dev/null || echo 0)"
+  if /usr/sbin/blkid /dev/sda3 2>/dev/null | grep -q 'TYPE="ntfs"'; then
+    mark "g3.data_ntfs ok"
   else
-    mark "g3.update_fail"; FAIL=1
+    mark "g3.data_ntfs fail"; FAIL=1
   fi
-fi
-if grep -q 'visor.rollback=1' /proc/cmdline 2>/dev/null; then
-  if /usr/local/sbin/visor-rollback.sh > /dev/console 2>&1; then
-    mark "g3.rollback_done"
-  else
-    mark "g3.rollback_fail"; FAIL=1
+  if grep -q 'visor.update=1' /proc/cmdline 2>/dev/null; then
+    if /usr/local/sbin/visor-update.sh > /dev/console 2>&1; then
+      mark "g3.update_done"
+    else
+      mark "g3.update_fail"; FAIL=1
+    fi
+  fi
+  if grep -q 'visor.rollback=1' /proc/cmdline 2>/dev/null; then
+    if /usr/local/sbin/visor-rollback.sh > /dev/console 2>&1; then
+      mark "g3.rollback_done"
+    else
+      mark "g3.rollback_fail"; FAIL=1
+    fi
   fi
 fi
 
