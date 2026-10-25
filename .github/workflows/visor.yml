@@ -104,6 +104,7 @@ jobs:
           # /dev/null and useradd needs a real boot env)
           chmod +x mkosi/mkosi.extra/usr/local/sbin/*.sh
           W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
+          mkdir -p "$W"
           ln -sf ../visor-g2check.service  "$W/visor-g2check.service"
           ln -sf ../visor-firstboot.service "$W/visor-firstboot.service"
           ln -sf /usr/lib/systemd/system/nftables.service "$W/nftables.service"
