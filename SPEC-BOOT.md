@@ -1,12 +1,13 @@
-# Boot-Leg Marker Contract — v1.1 (frozen)
+# Boot-Leg Marker Contract — v1.2 (frozen)
 
 The serial output of the boot leg is a protocol. `scripts/boot_test.py`
 parses it; `test/gate_g1.py` enforces the G1 block; the iteration gallery
 renders it. Changing any marker line bumps this spec and is called out in
 PROGRESS.md.
 
-v1.1 is **additive** over v1: the v1 markers are unchanged; the G1 block is
-appended between them and the poweroff marker.
+v1.2 is **additive** over v1: the v1 markers are unchanged; the G1 block is
+appended between them and the poweroff marker. v1.2 adds `kernel=<release>`
+as the first line after `VISOR G1 BEGIN` (closes the null-kernel_version gap).
 
 ## Envelope
 
@@ -38,6 +39,7 @@ requires the two blocks to be byte-identical:
 
 ```
 VISOR G1 BEGIN
+kernel=<release>
 cmdline_lockdown ok|missing
 lockdown=<bracketed-mode> ok|fail
 sysctl.kptr_restrict=2 ok|fail

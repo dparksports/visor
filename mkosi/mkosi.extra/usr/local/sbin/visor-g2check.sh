@@ -156,6 +156,14 @@ if [ -x /usr/bin/qemu-system-x86_64 ] \
   cd /
 fi
 
+# ---- G6: the broker is a resident service (Day-1 cockpit foundation) ----
+if systemctl is-active --quiet visor-broker.service; then
+  mark "g6.broker ok"
+else
+  mark "g6.broker fail"; FAIL=1
+  systemctl status visor-broker.service > /dev/console 2>&1 || true
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \

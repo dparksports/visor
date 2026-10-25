@@ -50,6 +50,7 @@ echo "mem_available_kb=$ma"
 
 FAIL=0
 echo "VISOR G1 BEGIN"
+echo "kernel=$(/bin/busybox cat /proc/sys/kernel/osrelease 2>/dev/null)"
 
 # 1. cmdline presence
 if /bin/busybox grep -q 'lockdown=confidentiality' /proc/cmdline; then

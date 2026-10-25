@@ -1,6 +1,6 @@
 [Unit]
 Description=visorOS G2 leg check (test mode)
-After=multi-user.target visor-firstboot.service
+After=multi-user.target visor-firstboot.service visor-broker.service
 Wants=multi-user.target
 ConditionKernelCommandLine=visor.test=1
 

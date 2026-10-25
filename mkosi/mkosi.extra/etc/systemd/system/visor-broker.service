@@ -1,0 +1,15 @@
+[Unit]
+Description=visorOS agent broker (harnessOS watch over the frozen protocol)
+After=multi-user.target
+Before=visor-g2check.service
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/visor
+ExecStartPre=/usr/bin/mkdir -p /var/lib/visor/runs
+ExecStart=/usr/bin/python3 /opt/harnessOS/src/harness_cli.py watch
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

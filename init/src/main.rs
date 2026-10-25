@@ -144,6 +144,8 @@ fn num_ok(cur: i64, want: i64, at_least: bool) -> bool {
 fn g1_block() -> bool {
     let mut fail = false;
     println!("VISOR G1 BEGIN");
+    println!("kernel={}",
+             read_trim("/proc/sys/kernel/osrelease").unwrap_or_default());
 
     // 1. cmdline presence (diagnostic: distinguishes "param not passed" from
     //    "kernel ignored it")
