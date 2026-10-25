@@ -121,7 +121,7 @@ if [ -f /opt/harnessOS/demo/three_beats.py ] \
     mark "g5.three_beats fail"; FAIL=1
     tail -20 /tmp/g5-three-beats.log > /dev/console 2>&1 || true
   fi
-  if python3 src/cli.py journal verify > /tmp/g5-verify.log 2>&1; then
+  if python3 src/harness_cli.py journal verify demo-run > /tmp/g5-verify.log 2>&1; then
     mark "g5.chain_ok"
   else
     mark "g5.chain_fail"; FAIL=1
