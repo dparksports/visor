@@ -46,9 +46,23 @@ def run_qemu(accel: str) -> float:
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT_S)
     wall = time.perf_counter() - t0
-    if proc.returncode not in (0,):
-        sys.stderr.write(proc.stderr[-2000:] + "\n")
+    if proc.returncode != 0:
+        # Accelerator unavailable (e.g. whpx on linux, kvm without /dev/kvm):
+        # QEMU exits before booting. Surface the reason, signal "try next".
+        sys.stderr.write(f"[boot-test] qemu exit {proc.returncode} under "
+                         f"{accel}: {proc.stderr.strip()[:300]}\n")
+        raise _AccelUnavailable()
     return wall
+
+
+class _AccelUnavailable(Exception):
+    pass
+
+
+def accel_candidates() -> list:
+    if sys.platform.startswith("win"):
+        return ["whpx", "tcg"]
+    return ["kvm", "tcg"]
 
 
 def parse_log() -> dict:
@@ -73,16 +87,16 @@ def main() -> int:
             return 2
     wall = None
     accel_used = None
-    for accel in ("whpx", "tcg"):
+    for accel in accel_candidates():
         try:
             wall = run_qemu(accel)
             accel_used = accel
             break
+        except _AccelUnavailable:
+            continue
         except subprocess.TimeoutExpired:
             print(f"[boot-test] timeout under {accel}", file=sys.stderr)
             return 2
-        except subprocess.CalledProcessError:
-            continue
     if wall is None:
         print("[boot-test] no working QEMU acceleration", file=sys.stderr)
         return 2
