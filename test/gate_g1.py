@@ -22,7 +22,9 @@ ROOT = os.path.dirname(HERE)
 SCRIPTS = os.path.join(ROOT, "scripts")
 BUILD = os.path.join(ROOT, "build")
 
-BOOT_BUDGET_S = 5.0
+# v1.1: 8 s (was 5 s) — shared-runner jitter (see gate_g0.py note + PROGRESS
+# Day 1). The rig's 1.0 s hardened boot is the number the ladder defends.
+BOOT_BUDGET_S = 8.0
 IN_USE_BUDGET_MB = 120.0
 
 G1_BEGIN = "VISOR G1 BEGIN"
