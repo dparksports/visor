@@ -304,3 +304,12 @@ Wine question settled in-thread: optional sandboxed tier at most, never the
 base — containment is the product. Windows Home/Pro RemoteApp friction
 documented in docs/WINDOWS-VM.md scope. Next (plan Day 2): agent panel
 skeleton (Win+K over the journal).
+
+## Day 4 (plan Day 2) — agent panel v0 — GREEN
+
+`visor-agent-panel` (Win+K, foot window): runs + pending approvals straight
+from the broker root via harness_cli; `g6.panel ok` rides every image gate
+(data-path check; empty listings are legal states, only Traceback fails).
+Find: harness_cli exit codes on empty listings made the first --status
+brittle — semantics fixed in r2. Next (plan Day 3): review cards with
+journaled approve/reject.
