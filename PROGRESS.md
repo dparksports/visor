@@ -256,5 +256,39 @@ own-license is inherent), while G5 is fully CI-provable now (harnessOS is
 stdlib-only Python). G4's CI half (fenced VM runtime with a free guest)
 follows.
 
-Open items: G5 broker leg → G4 fenced-VM leg → gallery (G6 partial) →
-rig dogfood (G6 proper). RO-root/verity slots → G3.1 with the bootloader.
+### Day 2 addendum — G5 and G4(CI half) green; gallery live
+
+Run `40206275229` — the full required chain on every push:
+
+```
+GATE G2: PASS                    (desktop image, 7 markers + budget)
+GATE G3: PASS                    (A/B + update/rollback cycle)
+GATE G5: PASS                    (three-beats + chain verified IN-IMAGE,
+                                 in-use 188.3 MiB, uptime 31.7 s)
+GATE G4 (CI half): PASS          (fenced guest booted by in-image qemu,
+                                 -net none, outer uptime 36.96 s)
+[gallery] 3 rows -> docs/iteration-gallery.md (artifact)
+```
+
+**G5 — the broker leg.** The harnessOS frozen kernel is vendored into the
+image (`/opt/harnessOS`, commit `de5108d` recorded in VENDORED.md) and the
+appliance proves the trust kernel runs inside it: the upstream three-beat
+exit criterion (admit+execute, deny, real SIGKILL, resume-from-journal)
+plus `harness journal verify` chain check, both executed by the image
+itself on every push. Rounds: r1 missed that `journal verify` lives in
+`harness_cli.py` (console surface), not `cli.py`; fixed in r2. Broker as a
+resident daemon + review-card UI over the journal = the G6 desktop work.
+
+**G4 — the fenced VM leg, CI half.** The image ships qemu; the gate boots
+our own boot leg (pool kernel + busybox initramfs) as a guest *inside* the
+running appliance under nested emulation, with `-net none` (structural
+egress fence) on top of the G2-proven forward-drop ruleset. Windows itself
+is bring-your-own-ISO per docs/WINDOWS-VM.md (rig-witnessed procedure:
+provisioning wizard, host-enforced fence, disposable overlays riding the
+G3 machinery). First-round green.
+
+**G6 — partial.** `scripts/build_gallery.py` renders every metrics file
+into `docs/iteration-gallery.md`, regenerated and uploaded each run. What
+remains for the product gate: commit-back or pages publish of the gallery,
+the agent desktop surfaces (panel, review cards, Agent Hub) over the
+journal, and — the real G6 — the author's daily-driver session on hardware.
