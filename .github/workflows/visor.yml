@@ -114,13 +114,20 @@ jobs:
       - name: Boot image in QEMU and capture G2 markers
         run: |
           set -euo pipefail
-          IMG=$(find . -name visor-g2.img -type f | head -1)
-          echo "image: $IMG"; ls -la "$IMG"
+          IMG=mkosi/visor-g2.img
+          if [ ! -e "$IMG" ]; then
+            echo "image missing at $IMG; searching:"
+            sudo find / -name 'visor-g2.img' -not -path '/proc/*' 2>/dev/null || true
+            exit 1
+          fi
+          ls -la "$IMG"
+          sudo chmod 644 "$IMG" || true
           LOOP=$(sudo losetup -Pf --show "$IMG")
           sudo mkdir -p /mnt/visor
           sudo mount "${LOOP}p1" /mnt/visor
-          cp /mnt/visor/boot/vmlinuz-* /tmp/visor-vmlinuz
-          cp /mnt/visor/boot/initrd.img-* /tmp/visor-initrd
+          sudo cp /mnt/visor/boot/vmlinuz-* /tmp/visor-vmlinuz
+          sudo cp /mnt/visor/boot/initrd.img-* /tmp/visor-initrd
+          sudo chmod 644 /tmp/visor-vmlinuz /tmp/visor-initrd
           sudo umount /mnt/visor
           sudo losetup -d "$LOOP"
           timeout 300 qemu-system-x86_64 \
