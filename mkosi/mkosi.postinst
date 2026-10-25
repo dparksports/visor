@@ -1,46 +1,31 @@
 #!/bin/sh
 # visorOS image post-install — runs inside the image root during mkosi build.
-# Applies the security baseline, browser policy, shell configs, autologin.
+# Config files (sysctl, nftables, firefox policy, skel shell configs, the
+# g2check unit) arrive via the mkosi.extra/ tree; this script only does what
+# a chroot must: user, services, autologin session, listener hygiene.
 set -eu
 
-echo "[visor-postinst] applying security baseline"
-install -Dm644 /root/../config/sysctl/visor-hardening.conf /usr/lib/sysctl.d/90-visor.conf 2>/dev/null || true
-# mkosi runs this from the source tree; config/ is copied via mkosi.extra or
-# sandbox tree — the CI job stages config/ into the build context first.
-
-echo "[visor-postinst] nftables default-deny"
-install -Dm644 config/nftables/visor-egress.nft /etc/nftables.conf
-systemctl enable nftables.service 2>/dev/null || true
-
-echo "[visor-postinst] firefox policy (telemetry off, platform-wide)"
-install -Dm644 config/firefox/policies.json /etc/firefox/policies/policies.json
-
-echo "[visor-postinst] shell configs (labwc + waybar, token-compiled)"
-for u in root visor; do
-  home=/home/visor; [ "$u" = root ] && home=/root
-  install -Dm644 config/labwc/rc.xml "$home/.config/labwc/rc.xml"
-  install -Dm644 config/waybar/config.jsonc "$home/.config/waybar/config.jsonc"
-  install -Dm644 config/tokens/tokens.json "$home/.config/visor/tokens.json"
-done
-
-echo "[visor-postinst] autologin session (single-user appliance)"
-mkdir -p /etc/systemd/system/getty@tty1.service.d
-cat > /etc/systemd/system/getty@tty1.service.d/visor-autologin.conf <<'EOF'
-[Service]
-ExecStart=
-ExecStart=-/sbin/agetty --autologin visor --noclear %I $TERM
-EOF
-
+echo "[visor-postinst] appliance user"
+if ! id visor >/dev/null 2>&1; then
+  useradd -m -s /bin/bash -G audio,video,input,users visor
+fi
 cat > /home/visor/.profile <<'EOF'
-# single graphical session for the appliance user
+# single graphical session for the appliance user (tty1 only, once)
 if [ "$(tty)" = "/dev/tty1" ] && [ -z "${VISOR_SESSION:-}" ]; then
   export VISOR_SESSION=1
   exec labwc
 fi
 EOF
+chown visor:visor /home/visor/.profile
 
-# no listeners, no remote access by default
+echo "[visor-postinst] services"
+systemctl enable visor-g2check.service
+systemctl enable nftables.service
+# no listeners, no remote access, no waiting for networks we don't use
 systemctl disable ssh.service sshd.service 2>/dev/null || true
 systemctl mask systemd-networkd-wait-online.service 2>/dev/null || true
+systemctl disable wpa_supplicant.service 2>/dev/null || true
+
+chmod 755 /usr/local/sbin/visor-g2check.sh
 
 echo "[visor-postinst] done."

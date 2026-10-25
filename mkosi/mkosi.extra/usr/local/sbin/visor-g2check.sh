@@ -1,0 +1,87 @@
+#!/bin/sh
+# visorOS G2 leg check — runs inside the appliance image (test mode only,
+# visor.test=1 on the cmdline). Reports to the serial console and powers off.
+# Marker contract (SPEC-G2, frozen when this goes required):
+#   VISOR G2 USERSPACE READY
+#   uptime=<s>
+#   mem_total_kb= / mem_available_kb=
+#   g2.firefox_policy ok|fail
+#   g2.nft_default_drop ok|fail
+#   g2.compositor ok|fail          (labwc headless survives 5 s)
+#   g2.waybar ok|fail              (taskbar process alive under labwc)
+#   VISOR G2 HARDENING PASS|FAIL   (sysctl posture re-asserted in the image)
+#   VISOR G2 READY | VISOR G2 FAIL
+exec > /dev/console 2>&1
+
+FAIL=0
+mark() { echo "$1"; }
+
+sleep 3   # let userspace settle
+
+mark "VISOR G2 USERSPACE READY"
+up=$(cut -d' ' -f1 /proc/uptime)
+mt=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+ma=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+mark "uptime=$up"
+mark "mem_total_kb=$mt"
+mark "mem_available_kb=$ma"
+
+# browser present with platform telemetry policy staged
+if [ -x /usr/bin/firefox-esr ] && [ -f /etc/firefox/policies/policies.json ] \
+   && grep -q '"DisableTelemetry": true' /etc/firefox/policies/policies.json; then
+  mark "g2.firefox_policy ok"
+else
+  mark "g2.firefox_policy fail"; FAIL=1
+fi
+
+# default-drop actually loaded in the kernel
+if nft list ruleset 2>/dev/null | grep -q 'policy drop'; then
+  mark "g2.nft_default_drop ok"
+else
+  mark "g2.nft_default_drop fail"; FAIL=1
+fi
+
+# compositor: launch labwc headless as the appliance user; alive after 5 s = ok
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  su -s /bin/sh -c '
+    export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1
+    export XDG_RUNTIME_DIR=/tmp/xdg; mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
+    labwc >/tmp/labwc.log 2>&1 & echo $! > /tmp/labwc.pid
+    waybar >/tmp/waybar.log 2>&1 & echo $! > /tmp/waybar.pid
+  ' visor
+  sleep 5
+  if kill -0 "$(cat /tmp/labwc.pid 2>/dev/null)" 2>/dev/null; then
+    mark "g2.compositor ok"
+  else
+    mark "g2.compositor fail"; FAIL=1
+  fi
+  if kill -0 "$(cat /tmp/waybar.pid 2>/dev/null)" 2>/dev/null; then
+    mark "g2.waybar ok"
+  else
+    mark "g2.waybar fail"; FAIL=1
+  fi
+fi
+
+# hardening posture re-asserted inside the full image
+HF=0
+for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \
+          "kernel.unprivileged_bpf_disabled 1" "fs.suid_dumpable 0"; do
+  set -- $kv
+  cur=$(/sbin/sysctl -n "$1" 2>/dev/null)
+  [ "$cur" = "$2" ] || HF=1
+done
+if [ "$HF" = 0 ]; then
+  mark "VISOR G2 HARDENING PASS"
+else
+  mark "VISOR G2 HARDENING FAIL"; FAIL=1
+fi
+
+if [ "$FAIL" = 0 ]; then
+  mark "VISOR G2 READY"
+  sync
+  systemctl poweroff
+else
+  mark "VISOR G2 FAIL"
+  sync
+  systemctl poweroff -f
+fi

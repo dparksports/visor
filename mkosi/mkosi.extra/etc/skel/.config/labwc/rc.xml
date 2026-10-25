@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <!-- visorOS shell config — G2 desktop leg. Windows feel: bottom taskbar,
+       alt-tab, snap via Super+arrows, right-side min/max/close. Tokens from
+       config/tokens/tokens.json are compiled into the theme at image build. -->
+  <core>
+    <gap>0</gap>
+    <adaptiveSync>no</adaptiveSync>
+    <allowTearing>yes</allowTearing>
+  </core>
+
+  <theme>
+    <name>visor-fluent</name>
+    <cornerRadius>12</cornerRadius>
+    <keepBorder>yes</keepBorder>
+    <font place="ActiveWindow" name="Selawik" size="11"/>
+    <font place="MenuItem" name="Selawik" size="11"/>
+    <font place="OnScreenDisplay" name="Selawik" size="11"/>
+  </theme>
+
+  <keyboard>
+    <default />
+    <!-- Windows muscle memory -->
+    <keybind key="W-Return"><action name="Execute" command="wofi --show drun"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="A-S-Tab"><action name="PreviousWindow"/></keybind>
+    <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>
+    <keybind key="W-Up"><action name="Maximize"/></keybind>
+    <keybind key="W-Down"><action name="Unmaximize"/></keybind>
+    <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>
+    <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
+    <!-- Win+K: attach intent to the focused object — ask an agent (G5) -->
+    <keybind key="W-k"><action name="Execute" command="visor-agent-panel"/></keybind>
+    <!-- Win+Shift+S: region screenshot (agent replay clips come from here) -->
+    <keybind key="W-S-s"><action name="Execute" command="visor-screenshot"/></keybind>
+  </keyboard>
+
+  <snapping>
+    <range>12</range>
+    <topMaximize>yes</topMaximize>
+  </snapping>
+
+  <libinput>
+    <device category="touchpad">
+      <naturalScroll>no</naturalScroll>
+      <tapToClick>yes</tapToClick>
+    </device>
+  </libinput>
+</labwc_config>

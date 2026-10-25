@@ -144,3 +144,12 @@ Open items (next session, in order):
 - SPEC-BOOT v2 candidate: `kernel=<release>` line from uname in the G1
   block (closes the null kernel_version gap).
 - Then G3 (squashfs + A/B), G4 (Windows VM leg), G5 (harnessOS broker leg).
+
+### Day 1 addendum — G1 witnessed in CI on both legs
+
+Run `40165437210`: `GATE G1: PASS` on ubuntu (tcg: rust 2.66 s / sh 2.82 s,
+parity identical, in-use 31.1 MiB) and on windows (whpx: 3.36 s / 3.05 s,
+parity identical, 31.4 MiB). One CI fix needed: the new ubuntu cargo step
+ran at repo root instead of `init/` (the windows leg's `working-directory`
+was right; mine wasn't) — fixed, re-pushed, green. G1 is closed across all
+three environments. Day 1 work continues into G2 (mkosi round 1).
