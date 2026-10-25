@@ -163,6 +163,14 @@ else
   mark "g6.broker fail"; FAIL=1
   systemctl status visor-broker.service > /dev/console 2>&1 || true
 fi
+# agent panel v0: executable exists and its data path works against the
+# live broker root (Win+K binding already shipped in labwc rc.xml)
+if [ -x /usr/local/bin/visor-agent-panel ] \
+   && /usr/local/bin/visor-agent-panel --status >/dev/null 2>&1; then
+  mark "g6.panel ok"
+else
+  mark "g6.panel fail"; FAIL=1
+fi
 
 # hardening posture re-asserted inside the full image
 HF=0

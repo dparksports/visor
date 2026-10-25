@@ -1,0 +1,27 @@
+#!/bin/sh
+# visorOS agent panel v0 (plan Day 2) — journal-driven, read-only.
+# Win+K opens this in a foot window (labwc rc.xml binds W-k).
+# v0 shows runs, pending approvals, and the journal tail straight from the
+# broker's project root; review-card actions land in v1 (plan Day 3).
+# `--status` is the machine-checkable data path used by the gates.
+set -u
+BROKER=/var/lib/visor
+H="python3 /opt/harnessOS/src/harness_cli.py --root $BROKER"
+
+if [ "$1" = "--status" ]; then
+  "$H" --json run list >/dev/null 2>&1 || true
+  "$H" --json approvals list >/dev/null 2>&1
+  exit $?
+fi
+
+while :; do
+  clear
+  echo "=== visorOS agent panel (v0) ===  $(date)"
+  echo "--- runs ---"
+  "$H" run list 2>/dev/null || echo "(no runs yet)"
+  echo "--- pending approvals ---"
+  "$H" approvals list 2>/dev/null || echo "(none)"
+  echo ""
+  echo "(auto-refresh 3s — approve/reject arrive in v1)"
+  sleep 3
+done

@@ -100,7 +100,7 @@ jobs:
           # exec bits (windows checkouts lose them) + service enablement via
           # wants-dir symlinks (no chroot postinst — the mkosi sandbox lacks
           # /dev/null and useradd needs a real boot env)
-          chmod +x mkosi/mkosi.extra/usr/local/sbin/*.sh
+          chmod +x mkosi/mkosi.extra/usr/local/sbin/*.sh mkosi/mkosi.extra/usr/local/bin/*
           W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
           mkdir -p "$W"
           ln -sf ../visor-g2check.service  "$W/visor-g2check.service"
