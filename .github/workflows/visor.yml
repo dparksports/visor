@@ -108,6 +108,10 @@ jobs:
           ln -sf ../visor-g2check.service  "$W/visor-g2check.service"
           ln -sf ../visor-firstboot.service "$W/visor-firstboot.service"
           ln -sf /usr/lib/systemd/system/nftables.service "$W/nftables.service"
+          # Debian's systemd-firstboot (interactive wizard) blocks the boot
+          # waiting for console answers — the appliance has no first-boot
+          # questions, so mask it.
+          ln -sf /dev/null mkosi/mkosi.extra/etc/systemd/system/systemd-firstboot.service
           cd mkosi
           sudo mkosi --debug 2>&1 | tee ../build-mkosi.log || {
             echo "MKOSI BUILD FAILED — log preserved"; exit 1; }
