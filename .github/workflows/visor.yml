@@ -72,11 +72,9 @@ jobs:
         run: python test/gate_g1.py
 
   appliance-image:
-    # G2 — full desktop image: build with mkosi, boot it in QEMU (OVMF),
-    # grep the G2 markers. Soft-gated (continue-on-error) until green, but
-    # every push produces the build log, serial log, and image artifact.
+    # G2 — full desktop image: build with mkosi, boot it in QEMU,
+    # assert the G2 markers AND the memory budget. REQUIRED since green.
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Install mkosi + OVMF + boot tools
@@ -152,9 +150,18 @@ jobs:
             -serial file:build-g2-serial.log \
             -no-reboot || true
           echo "=== serial log tail ==="; tail -40 build-g2-serial.log
-          grep -q "VISOR G2 READY" build-g2-serial.log \
-            && echo "G2 BOOT: PASS" \
-            || { echo "G2 BOOT: markers not seen"; }
+          # G2 gate: all markers + memory budget (total-available < 512 MiB)
+          ok=1
+          for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
+                   "g2.nft_default_drop ok" "g2.compositor ok" "g2.waybar ok" \
+                   "VISOR G2 HARDENING PASS" "VISOR G2 READY"; do
+            grep -aq "$m" build-g2-serial.log || { echo "G2: missing marker: $m"; ok=0; }
+          done
+          IN_USE=$(( ($(grep -aoP 'mem_total_kb=\K\d+' build-g2-serial.log | head -1) -
+                      $(grep -aoP 'mem_available_kb=\K\d+' build-g2-serial.log | head -1)) / 1024 ))
+          echo "G2 in-use: ${IN_USE} MiB (budget 512)"
+          [ "$IN_USE" -lt 512 ] || { echo "G2: memory budget exceeded"; ok=0; }
+          [ "$ok" = 1 ] && echo "GATE G2: PASS" || { echo "GATE G2: FAIL"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -153,3 +153,69 @@ parity identical, 31.4 MiB). One CI fix needed: the new ubuntu cargo step
 ran at repo root instead of `init/` (the windows leg's `working-directory`
 was right; mine wasn't) — fixed, re-pushed, green. G1 is closed across all
 three environments. Day 1 work continues into G2 (mkosi round 1).
+
+## Day 1 (cont.) — G2: the desktop image builds, boots, and passes — REQUIRED
+
+**Witnessed** (run `40171279640`, ubuntu CI, tcg, 2 GiB guest):
+
+```
+VISOR G2 USERSPACE READY
+uptime=35.39
+mem_total_kb=2020964   mem_available_kb=1816128    (in-use ≈ 199 MiB)
+g2.firefox_policy ok
+g2.nft_default_drop ok
+g2.compositor ok        (labwc, headless, survived 5 s)
+g2.waybar ok            (taskbar alive under labwc)
+VISOR G2 HARDENING PASS (sysctl posture re-asserted in the real image)
+VISOR G2 READY
+GATE G2: PASS  (job graduated from soft-gate to REQUIRED + 512 MiB budget)
+```
+
+Evidence: `build-g2-serial.log` (artifact), run history.
+
+The G2 leg now proves, on every push: a Debian trixie mkosi image carrying
+the Fluent-styled labwc/waybar shell, Firefox ESR with the telemetry-off
+policy, live nftables default-deny (audit showed `table=visor` registered),
+and the hardening sysctl posture — boots headless in CI, runs the compositor
+and taskbar, reports, powers off, under budget. In-use at check time:
+**≈199 MiB** (full systemd desktop stack + compositor + taskbar).
+
+The 11 rounds it took (each an honest find, journaled):
+
+1. postinst copied config/ files that don't exist in the mkosi sandbox →
+   moved ALL config into the `mkosi.extra/` tree.
+2. `mkosi | tee` masked mkosi's exit (ubuntu steps lack pipefail) →
+   `set -o pipefail`.
+3. `ukify` missing (noble mkosi vs Bootable UKI path) → apt tools +
+   (later) sidestepped entirely.
+4. `Checksum`/`Bootable` were in swapped mkosi sections → fixed.
+5. `bootctl kernel-identify` (systemd 256+) missing on noble's bootctl 255
+   → Bootable=no + CI-side bootctl shim + boot via extracted kernel
+   (`qemu -kernel`), our cmdline.
+6. `fonts-selawik` dropped from trixie → `fonts-inter` (the token stack
+   already fell back to Inter).
+7. mkosi's bwrap sandbox has **no /dev/null** → my `id visor >/dev/null`
+   broke and useradd couldn't create home → **no postinst at all**: service
+   enablement via wants-dir symlinks (CI-created), appliance user created
+   at first boot by `visor-firstboot.service`.
+8. git doesn't track the empty wants dir → `mkdir -p` in CI.
+9. mkosi sets `INITRD=No` when Bootable=no → `initramfs-tools` in-image +
+   chroot `update-initramfs` in CI before kernel extraction.
+10. `-drive` on q35 is SATA → root is `/dev/sda1`, not `vda1`; the initrd
+    waited for a disk that didn't exist and dropped to its shell.
+11. Debian's interactive `systemd-firstboot` wizard blocked the boot at a
+    console prompt → masked (`/dev/null` symlink). This round also
+    confirmed round-10's quiet milestone: **nftables default-deny loaded
+    live in the image**.
+
+Budgets: G2 gate asserts all seven markers + in-use < 512 MiB. Current:
+199 MiB. Boot-leg budgets: 8 s (runner jitter, see above), in-use 120 MiB.
+
+Open items (next session, in order):
+
+- G3 appliance leg: squashfs read-only root, NTFS data partition, A/B
+  slots, atomic update + rollback demonstrated via boot_test on both slots.
+  This replaces the extract-kernel boot with a real bootloader story
+  (Bootable=yes on a newer toolchain, or extlinux/syslinux).
+- SPEC-BOOT v2: `kernel=<release>` from uname in the G1 block.
+- G4 Windows VM leg; G5 harnessOS broker leg (docs/BROKER-SEAM.md).

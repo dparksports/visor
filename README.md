@@ -34,7 +34,7 @@ the broker wiring — see [PROGRESS.md](PROGRESS.md) and the ladder below.
 |---|---|
 | **G0 — boot leg** | own init as PID 1, marker contract, measured boot, clean poweroff. **DONE 2026-10-24** |
 | G1 — hardening leg | sysctl + nftables default-deny egress + kernel-cmdline hardening applied in-image, asserted by a guest-side check run in QEMU. **DONE 2026-10-25**: lockdown=confidentiality + init_on_alloc/free + slab_nomerge + sig_enforce on the cmdline; 15-check G1 block applied and asserted in-guest; parity oracle green (Rust and busybox-sh inits, byte-identical blocks; `test/gate_g1.py`) |
-| G2 — desktop leg | labwc + waybar + wofi + Firefox ESR boot to an interactive session in ≤ 512 MiB with policies.json telemetry-off, screenshot as evidence |
+| G2 — desktop leg | labwc + waybar + wofi + Firefox ESR boot to an interactive session in ≤ 512 MiB with policies.json telemetry-off, screenshot as evidence. **DONE 2026-10-25**: mkosi trixie image boots in CI — labwc headless + waybar alive, firefox policy staged, **nftables default-deny live**, hardening posture verified in-image, in-use **≈199 MiB**; `GATE G2: PASS` REQUIRED |
 | G3 — appliance leg | squashfs read-only root, A/B partitions, atomic update + rollback demonstrated by boot_test on both slots |
 | G4 — Windows leg | unattended Windows VM provisioning (local account, telemetry-off playbook), snapshot/update/rollback, egress fence |
 | G5 — agent leg | harnessOS consumed via its service API; agents sandboxed (bubblewrap) behind capability grants; review cards render journal records; audit chain verifies |

@@ -11,17 +11,22 @@ A/B updates, default-deny egress) with a Windows-polished Fluent Wayland
 desktop, a governed Windows VM instead of Wine, and harnessOS consumed as
 the agent trust service (monitor/ledger/effectors) — never forked.
 
-## Where it stands (2026-10-25, end of Day 1)
+## Where it stands (2026-10-25, end of Day 1 — G0+G1+G2 GREEN)
 
-**G0 + G1 GREEN.** Boot leg: Debian 6.1 kernel + own Rust static init (PID 1)
-+ Alpine busybox userspace; `VISOR BOOT OK`, then the G1 hardening block —
-15 checks (lockdown=confidentiality via securityfs, 11 ratcheted sysctls,
-modules_disabled one-way lock, zero routes, zero listeners), verified
-in-guest by BOTH the Rust init and the busybox-sh parity init, byte-identical
-(`test/gate_g1.py`, the parity oracle). uptime-to-G1-verdict ≈ 1.0 s with
-hardening on (init_on_alloc/free etc. cost ~0.6 s — recorded in PROGRESS),
-in-use ≈ 31 MiB. Everything runs from the Windows host; CI runs the same
-gates on ubuntu (tcg/kvm) and windows (whpx) runners.
+- **G0 boot leg**: Debian 6.1 kernel + Rust static init (PID 1); v1 markers,
+  budgets enforced (`test/gate_g0.py`).
+- **G1 hardening leg**: lockdown=confidentiality + 15-check in-guest block,
+  **parity oracle** — Rust and busybox-sh inits print byte-identical G1
+  blocks (`test/gate_g1.py`). Green on rig + both CI legs.
+- **G2 desktop leg**: mkosi Debian trixie image (labwc + waybar + firefox-esr
+  + hardening + nftables default-deny) **builds and boots in CI** — compositor
+  and taskbar alive headless, policy verified, **in-use ≈199 MiB**,
+  `GATE G2: PASS` as a REQUIRED job with a 512 MiB budget assertion.
+  Boot method: extract kernel from the image + `qemu -kernel` (noble's
+  bootctl 255 lacks kernel-identify; revisit with Bootable=yes at G3).
+
+All three CI jobs required: boot-leg-ubuntu (incl. G1 parity), 
+boot-leg-windows (musl cross-build path), appliance-image (G2 gate).
 
 ## How to build and test (any host with python3 + QEMU; cargo optional)
 
@@ -47,23 +52,20 @@ contract) — the leg still boots and passes.
 
 ## Next session's work (in order)
 
-1. **G2 desktop leg** — make the CI `appliance-image` job real: mkosi
-   Debian trixie image with labwc + waybar + wofi + firefox-esr
-   (+policies.json), headless-boot the built image in CI QEMU (serial
-   console marker from the autologin session, or a systemd unit that
-   touches a marker + powers off), assert session memory ≤ 512 MiB, then
-   graduate the job from `continue-on-error` to required. The mkosi
-   postinst currently has rough edges (config staging paths) — expect a
-   first round of iteration there.
+1. **G3 appliance leg** — squashfs/verity read-only root, NTFS data
+   partition, A/B slots, atomic update + rollback demonstrated by boot_test
+   on both slots. Replaces the extract-kernel G2 boot with a bootloader
+   story (Bootable=yes once the toolchain has systemd 256+, or
+   extlinux/syslinux). Consider a `test/gate_g3.py` asserting: update →
+   boot slot B → rollback → boot slot A.
 2. **SPEC-BOOT v2 candidate** — add `kernel=<release>` (uname) to the G1
    block; closes the `kernel_version: null` gap.
-3. **G3 appliance leg** — squashfs read-only root, NTFS data partition,
-   A/B slots, atomic update + rollback demonstrated via boot_test on both
-   slots.
-4. **G4 Windows VM leg** — unattended provisioning wizard + snapshot/
+3. **G4 Windows VM leg** — unattended provisioning wizard + snapshot/
    rollback + egress fence (the VM-as-effector pattern, docs/BROKER-SEAM.md).
-5. **G5 agent leg** — harnessOS consumed via its service API behind the
+4. **G5 agent leg** — harnessOS consumed via its service API behind the
    broker seam; review cards render journal records; chain verifies.
+5. **G6 product** — daily-usable machine for the author; iteration gallery
+   auto-published from build/metrics*.json.
 
 ## Rig facts (the machine this was built on)
 
