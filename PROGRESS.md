@@ -211,11 +211,50 @@ The 11 rounds it took (each an honest find, journaled):
 Budgets: G2 gate asserts all seven markers + in-use < 512 MiB. Current:
 199 MiB. Boot-leg budgets: 8 s (runner jitter, see above), in-use 120 MiB.
 
-Open items (next session, in order):
+## Day 2 — 2026-10-25 — G3: the appliance leg goes green
 
-- G3 appliance leg: squashfs read-only root, NTFS data partition, A/B
-  slots, atomic update + rollback demonstrated via boot_test on both slots.
-  This replaces the extract-kernel boot with a real bootloader story
-  (Bootable=yes on a newer toolchain, or extlinux/syslinux).
-- SPEC-BOOT v2: `kernel=<release>` from uname in the G1 block.
-- G4 Windows VM leg; G5 harnessOS broker leg (docs/BROKER-SEAM.md).
+**Witnessed** (run `40202778835`, `GATE G3: PASS`, metrics-g3.json):
+
+```
+boot A: slot=A version=1  data_ntfs ok   hardening PASS
+update:  g3.update_done   flag -> 'B'    (in-image dd copy + version bump)
+boot B: slot=B version=2  rollback_done  flag -> 'A'
+boot A: slot=A version=1                  (factory restored)
+cycle complete: A(v1) -> update -> B(v2) -> rollback -> A(v1)
+```
+
+Built:
+
+- `scripts/mk_appliance.py` — carves the GPT appliance disk from the G2
+  image: root-A, root-B (byte-identical factory copies), data (250 MiB,
+  firstboot formats NTFS), meta (1 MiB; byte 0 = active-slot flag 'A').
+  Pure python + sfdisk on files; no loop mounts, no root.
+- `visor-update.sh` (in-image): dd active→inactive root, mount inactive,
+  bump /etc/visor-version, flip the meta flag. `visor-rollback.sh`: one
+  flag byte. The gate plays the bootloader's single role — read the flag,
+  boot the named slot — so the update/rollback loop is entirely in-image
+  code. (Real bootloader reads the same byte at G3.1.)
+- g2check gained the g3 block (slot/version/ntfs/update/rollback markers),
+  gated on the meta partition existing so the G2 single-partition image
+  still passes its own gate.
+
+Rounds it took (honest finds):
+
+1. The g3 block ran on the G2 image too — no sda3 there → overall FAIL
+   dragged G2's gate down. Gated the block on sda4 existing.
+2. Data partition never formatted: `! blkid /dev/sda3` is the wrong
+   condition — blkid exits 0 even without a signature. Decide by probe
+   OUTPUT (`blkid -o value -s TYPE | grep -q .`).
+3. The tty1 autologin labwc raced the headless labwc mid-check (serial
+   showed `localhost login:` between markers; waybar died waiting for a
+   socket). Test mode now skips session-start in .profile; g2check waits
+   for the compositor socket and exports WAYLAND_DISPLAY by name.
+
+Ladder note: next is **G5 (harnessOS broker leg) before G4** — reordering
+rationology: G4's Windows half needs the user's ISO regardless (bring-your-
+own-license is inherent), while G5 is fully CI-provable now (harnessOS is
+stdlib-only Python). G4's CI half (fenced VM runtime with a free guest)
+follows.
+
+Open items: G5 broker leg → G4 fenced-VM leg → gallery (G6 partial) →
+rig dogfood (G6 proper). RO-root/verity slots → G3.1 with the bootloader.
