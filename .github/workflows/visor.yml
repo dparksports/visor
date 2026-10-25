@@ -171,6 +171,8 @@ jobs:
           path: |
             build-mkosi.log
             build-g2-serial.log
+            build/g3-*.log
+            build/metrics-g3.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
