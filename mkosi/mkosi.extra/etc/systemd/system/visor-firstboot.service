@@ -1,0 +1,12 @@
+[Unit]
+Description=visorOS first boot (appliance user)
+After=systemd-user-sessions.service
+Before=getty@tty1.service visor-g2check.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/visor-firstboot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
