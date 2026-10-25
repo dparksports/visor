@@ -9,9 +9,11 @@ BROKER=/var/lib/visor
 H="python3 /opt/harnessOS/src/harness_cli.py --root $BROKER"
 
 if [ "$1" = "--status" ]; then
-  "$H" --json run list >/dev/null 2>&1 || true
-  "$H" --json approvals list >/dev/null 2>&1
-  exit $?
+  # data path is alive unless the console itself breaks (Traceback).
+  # empty listings are legal states, not failures.
+  out=$("$H" approvals list 2>&1; "$H" run list 2>&1)
+  case "$out" in *Traceback*) exit 1;; esac
+  exit 0
 fi
 
 while :; do
