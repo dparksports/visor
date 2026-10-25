@@ -292,3 +292,15 @@ into `docs/iteration-gallery.md`, regenerated and uploaded each run. What
 remains for the product gate: commit-back or pages publish of the gallery,
 the agent desktop surfaces (panel, review cards, Agent Hub) over the
 journal, and — the real G6 — the author's daily-driver session on hardware.
+
+## Day 3 (plan Day 1) — resident broker + SPEC-BOOT v1.2 — GREEN
+
+Run green on all jobs. `visor-broker.service` now runs `harness watch` as a
+resident service at boot (StateDirectory=visor; the 200/CHDIR find: systemd
+chdirs to WorkingDirectory BEFORE ExecStartPre — StateDirectory creates it).
+`g6.broker ok` rides in every image-boot gate. SPEC-BOOT v1.2: `kernel=`
+line in the G1 block, both inits, parity held (16 checks, rig-verified).
+Wine question settled in-thread: optional sandboxed tier at most, never the
+base — containment is the product. Windows Home/Pro RemoteApp friction
+documented in docs/WINDOWS-VM.md scope. Next (plan Day 2): agent panel
+skeleton (Win+K over the journal).
