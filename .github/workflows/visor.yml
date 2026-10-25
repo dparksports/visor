@@ -164,6 +164,8 @@ jobs:
           [ "$ok" = 1 ] && echo "GATE G2: PASS" || { echo "GATE G2: FAIL"; exit 1; }
       - name: G3 appliance gate (A/B slots + atomic update + rollback)
         run: python3 test/gate_g3.py
+      - name: G5 broker gate (harnessOS trust kernel in-image)
+        run: python3 test/gate_g5.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -173,6 +175,8 @@ jobs:
             build-g2-serial.log
             build/g3-*.log
             build/metrics-g3.json
+            build/g5-*.log
+            build/metrics-g5.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()

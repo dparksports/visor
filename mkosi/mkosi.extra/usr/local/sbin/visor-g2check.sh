@@ -107,6 +107,29 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   fi
 fi
 
+# ---- G5: harnessOS broker leg — the trust kernel runs IN-IMAGE ----
+# The three-beat demo is the exit criterion: real child process, real
+# SIGKILL, resume from the journal, chain verified (upstream contract).
+if [ -f /opt/harnessOS/demo/three_beats.py ] \
+   && grep -q 'visor.brokertest=1' /proc/cmdline 2>/dev/null; then
+  cd /opt/harnessOS
+  rm -rf runs/demo-run
+  if python3 demo/three_beats.py > /tmp/g5-three-beats.log 2>&1 \
+     && grep -q 'THREE-BEAT DEMO: PASS' /tmp/g5-three-beats.log; then
+    mark "g5.three_beats ok"
+  else
+    mark "g5.three_beats fail"; FAIL=1
+    tail -20 /tmp/g5-three-beats.log > /dev/console 2>&1 || true
+  fi
+  if python3 src/cli.py journal verify > /tmp/g5-verify.log 2>&1; then
+    mark "g5.chain_ok"
+  else
+    mark "g5.chain_fail"; FAIL=1
+    tail -20 /tmp/g5-verify.log > /dev/console 2>&1 || true
+  fi
+  cd /
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \
