@@ -77,3 +77,70 @@ Three environments, one marker contract, all green: rig 0.37 s (whpx),
 windows CI 1.59 s (whpx), ubuntu CI 3.22 s (tcg). Gate G0 is closed.
 
 Next session starts at G1 (see HANDOFF.md ordering).
+
+## Day 1 — 2026-10-25 — Iteration 1: the G1 hardening leg goes green
+
+**Witnessed** (rig, WHPX):
+
+```
+GATE G1: PASS
+gate_g1: parity identical over 15 checks
+gate_g1: rust: VISOR G1 HARDENING PASS, uptime 0.99s, in-use 31.4 MiB
+gate_g1: sh:   VISOR G1 HARDENING PASS, uptime 1.00s, in-use 31.1 MiB
+```
+
+Evidence: `build/g1-rust.log`, `build/g1-sh.log`, `build/metrics-g1.json`.
+
+What is now enforced on every boot (and on both inits, identically):
+
+- kernel cmdline: `lockdown=confidentiality init_on_alloc=1 init_on_free=1
+  slab_nomerge page_alloc.shuffle=1 vsyscall=none module.sig_enforce=1 panic=-1`
+- lockdown LSM verified in-guest via securityfs (`[confidentiality]`)
+- 11 sysctls ratcheted (kptr_restrict=2, dmesg_restrict=1,
+  perf_event_paranoid≥3, unprivileged_bpf_disabled=1,
+  unprivileged_userns_clone=0, max_user_namespaces=0, kexec_load_disabled=1,
+  randomize_va_space=2, suid_dumpable=0, core_pattern=|/bin/false)
+- `modules_disabled=1` one-way door: readback=1 AND write-0 refused
+- net posture: zero routes, zero listeners (default-deny by absence;
+  nftables ruleset enforcement moves to the image at G2+)
+
+Built today:
+
+- Rust init G1 block (ratchet-only semantics; at-least for paranoid)
+- busybox-sh parity init implementing the identical 15 checks
+- `mkinitramfs.py --init rust|sh|auto --out PATH`
+- `boot_test.py --initrd/--log/--metrics` (defaults unchanged) + hardened APPEND
+- `test/gate_g1.py`: the parity oracle — boots BOTH inits, requires
+  byte-identical G1 blocks, v1 contract intact, budgets held
+- SPEC-BOOT.md → v1.1 (additive; G1 block + cmdline frozen into the contract)
+- CI: ubuntu leg now cross-builds the Rust init too and runs gate_g1 on
+  both legs
+
+Finds on the way:
+
+1. The parity oracle earned its keep on its very first run: the Rust
+   listener counter missed that the `/proc/net/tcp` header begins with
+   spaces (`"  sl: ..."`), so `starts_with("sl")` never matched and two
+   headers were counted as sockets — rust said `net.listeners=2 fail`
+   while sh said `0 ok`. Two implementations caught in one run what one
+   would have shipped as a false FAIL (or worse, masked a real listener).
+   Fix: trim before matching.
+
+Costs recorded honestly:
+
+- uptime marker 0.37 s → 0.99 s. That is the price of init_on_alloc+free,
+  slab_nomerge, page_alloc.shuffle and the in-guest hardening/verification
+  work itself. Still 5× inside the 5 s budget; in-use unchanged ~31 MiB.
+  The speed pillar now means "sub-second *with* hardening on" — G3's
+  measured-boot work will try to claw some of this back (deferred
+  hardening after marker, stricter budgets).
+
+Open items (next session, in order):
+
+- G2: mkosi image bring-up in CI (ubuntu): labwc + waybar + wofi +
+  firefox-esr + policies.json install path; boot the image headless in
+  CI QEMU; assert desktop session reaches "ready" marker ≤ 512 MiB.
+  The appliance-image job graduates from soft-gate to required once green.
+- SPEC-BOOT v2 candidate: `kernel=<release>` line from uname in the G1
+  block (closes the null kernel_version gap).
+- Then G3 (squashfs + A/B), G4 (Windows VM leg), G5 (harnessOS broker leg).

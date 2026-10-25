@@ -18,21 +18,30 @@ jobs:
         with: { python-version: "3.12" }
       - name: Fetch assets (kernel + minirootfs)
         run: python scripts/fetch_assets.py all
-      - name: Build initramfs (busybox init path; Rust not required for the leg)
+      - name: Rust init cross-build (musl, rust-lld)
+        uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
+      - run: |
+          cargo build --release --target x86_64-unknown-linux-musl
+          mkdir -p build && cp init/target/x86_64-unknown-linux-musl/release/visor-init build/init
+        working-directory: .
+      - name: Build initramfs (Rust init)
         run: python scripts/mkinitramfs.py
+      - name: Install QEMU
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86
       - name: Boot test in QEMU
-        run: |
-          sudo apt-get update && sudo apt-get install -y qemu-system-x86
-          python scripts/boot_test.py
-      - name: Assert gate budgets
+        run: python scripts/boot_test.py
+      - name: Assert G0 budgets
         run: python test/gate_g0.py
+      - name: G1 hardening parity gate (Rust vs busybox-sh inits)
+        run: python test/gate_g1.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: boot-leg-ubuntu
           path: |
-            build/boot.log
-            build/metrics.json
+            build/*.log
+            build/*.json
 
   boot-leg-windows:
     runs-on: windows-latest
@@ -53,11 +62,15 @@ jobs:
       - name: Pack initramfs with Rust init and boot
         shell: bash
         run: |
-          cp init/target/x86_64-unknown-linux-musl/release/visor-init build/init 2>/dev/null || { mkdir -p build && cp init/target/x86_64-unknown-linux-musl/release/visor-init build/init; }
+          mkdir -p build
+          cp init/target/x86_64-unknown-linux-musl/release/visor-init build/init
           python scripts/fetch_assets.py all
           python scripts/mkinitramfs.py
           python scripts/boot_test.py
           python test/gate_g0.py
+      - name: G1 hardening parity gate (Rust vs busybox-sh inits)
+        shell: bash
+        run: python test/gate_g1.py
 
   appliance-image:
     # G2 target — the full desktop image. Allowed to fail while the gate is

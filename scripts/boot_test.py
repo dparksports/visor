@@ -24,11 +24,14 @@ INITRD = os.path.join(BUILD, "visor-initramfs.cpio.gz")
 LOG = os.path.join(BUILD, "boot.log")
 METRICS = os.path.join(BUILD, "metrics.json")
 
-APPEND = "console=ttyS0 quiet loglevel=3 init=/init"
+APPEND = ("console=ttyS0 quiet loglevel=3 init=/init "
+          "lockdown=confidentiality init_on_alloc=1 init_on_free=1 "
+          "slab_nomerge page_alloc.shuffle=1 vsyscall=none "
+          "module.sig_enforce=1 panic=-1")
 TIMEOUT_S = 120
 
 
-def run_qemu(accel: str) -> float:
+def run_qemu(accel: str, initrd: str, log: str) -> float:
     cmd = [
         "qemu-system-x86_64",
         "-machine", "q35",
@@ -36,11 +39,11 @@ def run_qemu(accel: str) -> float:
         "-m", "512",
         "-smp", "2",
         "-kernel", KERNEL,
-        "-initrd", INITRD,
+        "-initrd", initrd,
         "-append", APPEND,
         "-display", "none",
         "-monitor", "none",
-        "-serial", f"file:{LOG}",
+        "-serial", f"file:{log}",
         "-no-reboot",
     ]
     t0 = time.perf_counter()
@@ -65,8 +68,8 @@ def accel_candidates() -> list:
     return ["kvm", "tcg"]
 
 
-def parse_log() -> dict:
-    with open(LOG, "r", errors="replace") as f:
+def parse_log(log_path: str) -> dict:
+    with open(log_path, "r", errors="replace") as f:
         text = f.read()
     out = {"boot_ok": "VISOR BOOT OK" in text,
            "poweroff_seen": "VISOR POWERING OFF" in text}
@@ -81,15 +84,21 @@ def parse_log() -> dict:
 
 
 def main() -> int:
-    for p in (KERNEL, INITRD):
-        if not os.path.exists(p):
-            print(f"[boot-test] missing {p}", file=sys.stderr)
-            return 2
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--initrd", default=INITRD)
+    ap.add_argument("--log", default=LOG)
+    ap.add_argument("--metrics", default=METRICS)
+    args = ap.parse_args()
+
+    if not os.path.exists(args.initrd):
+        print(f"[boot-test] missing {args.initrd}", file=sys.stderr)
+        return 2
     wall = None
     accel_used = None
     for accel in accel_candidates():
         try:
-            wall = run_qemu(accel)
+            wall = run_qemu(accel, args.initrd, args.log)
             accel_used = accel
             break
         except _AccelUnavailable:
@@ -101,10 +110,10 @@ def main() -> int:
         print("[boot-test] no working QEMU acceleration", file=sys.stderr)
         return 2
 
-    info = parse_log()
+    info = parse_log(args.log)
     info.update({"wall_s": round(wall, 3), "accel": accel_used,
                  "guest_mb": 512})
-    with open(METRICS, "w") as f:
+    with open(args.metrics, "w") as f:
         json.dump(info, f, indent=2)
         f.write("\n")
     ok = info["boot_ok"] and info["poweroff_seen"] and info["uptime_s"] is not None
