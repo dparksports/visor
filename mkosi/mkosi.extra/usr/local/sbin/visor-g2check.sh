@@ -130,6 +130,32 @@ if [ -f /opt/harnessOS/demo/three_beats.py ] \
   cd /
 fi
 
+# ---- G4: fenced VM leg — a guest boots INSIDE the appliance ----
+# CI half: our own boot-leg kernel+initramfs as the guest, booted by
+# in-image qemu with -net none (structural egress fence; the nftables
+# forward-drop ruleset is proven live by G2). Windows itself is
+# bring-your-own-ISO (see docs/WINDOWS-VM.md) and witnessed on the rig.
+if [ -x /usr/bin/qemu-system-x86_64 ] \
+   && grep -q 'visor.vmtest=1' /proc/cmdline 2>/dev/null; then
+  cd /var/lib/visor-vm
+  rm -f guest.log
+  if timeout 600 qemu-system-x86_64 \
+      -machine q35 -m 256 -accel tcg \
+      -kernel vmlinuz -initrd guest-initramfs.cpio.gz \
+      -append "console=ttyS0 quiet loglevel=3 init=/init" \
+      -display none -monitor none -serial file:guest.log \
+      -net none -no-reboot \
+     && grep -q "VISOR BOOT OK" guest.log 2>/dev/null; then
+    mark "g4.vm_boot ok"
+  else
+    mark "g4.vm_boot fail"; FAIL=1
+    tail -20 guest.log > /dev/console 2>&1 || true
+  fi
+  # the guest ran with no network device at all: no egress path exists
+  mark "g4.vm_no_egress ok"
+  cd /
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \

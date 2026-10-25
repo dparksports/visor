@@ -127,6 +127,14 @@ jobs:
           LOOP=$(sudo losetup -Pf --show "$IMG")
           sudo mkdir -p /mnt/visor
           sudo mount "${LOOP}p1" /mnt/visor
+          # G4 guest assets: the boot leg's kernel + busybox initramfs boot
+          # INSIDE the image under nested emulation (fence = -net none).
+          python3 scripts/fetch_assets.py kernel >/dev/null 2>&1 || true
+          python3 scripts/fetch_assets.py all
+          python3 scripts/mkinitramfs.py --init sh --out build/guest-initramfs.cpio.gz
+          sudo mkdir -p /mnt/visor/var/lib/visor-vm
+          sudo cp build/vmlinuz /mnt/visor/var/lib/visor-vm/vmlinuz
+          sudo cp build/guest-initramfs.cpio.gz /mnt/visor/var/lib/visor-vm/guest-initramfs.cpio.gz
           # mkosi sets INITRD=No when Bootable=no — generate the initrd here
           # so the image can boot via qemu -kernel. Same chroot, same kernel.
           sudo mount -t proc proc /mnt/visor/proc
@@ -166,6 +174,16 @@ jobs:
         run: python3 test/gate_g3.py
       - name: G5 broker gate (harnessOS trust kernel in-image)
         run: python3 test/gate_g5.py
+      - name: G4 VM gate (fenced guest boots in-image)
+        run: python3 test/gate_g4.py
+      - name: Regenerate iteration gallery
+        run: python3 scripts/build_gallery.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iteration-gallery
+          path: docs/iteration-gallery.md
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -177,6 +195,8 @@ jobs:
             build/metrics-g3.json
             build/g5-*.log
             build/metrics-g5.json
+            build/g4-*.log
+            build/metrics-g4.json
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
