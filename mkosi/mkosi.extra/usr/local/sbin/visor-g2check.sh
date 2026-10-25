@@ -78,8 +78,18 @@ fi
 if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   su -s /bin/sh -c '
     export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1
-    export XDG_RUNTIME_DIR=/tmp/xdg; mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
+    export XDG_RUNTIME_DIR=/tmp/xdg
+    mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
     labwc >/tmp/labwc.log 2>&1 & echo $! > /tmp/labwc.pid
+    # wait for the compositor socket, then point waybar at it by name
+    sock=""
+    i=0
+    while [ $i -lt 60 ]; do
+      sock=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -m1 -E "wayland|labwc" || true)
+      [ -n "$sock" ] && break
+      i=$((i + 1)); sleep 0.1
+    done
+    [ -n "$sock" ] && export WAYLAND_DISPLAY="$sock"
     waybar >/tmp/waybar.log 2>&1 & echo $! > /tmp/waybar.pid
   ' visor
   sleep 5
@@ -87,11 +97,13 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
     mark "g2.compositor ok"
   else
     mark "g2.compositor fail"; FAIL=1
+    cat /tmp/labwc.log > /dev/console 2>&1 || true
   fi
   if kill -0 "$(cat /tmp/waybar.pid 2>/dev/null)" 2>/dev/null; then
     mark "g2.waybar ok"
   else
     mark "g2.waybar fail"; FAIL=1
+    cat /tmp/waybar.log > /dev/console 2>&1 || true
   fi
 fi
 
