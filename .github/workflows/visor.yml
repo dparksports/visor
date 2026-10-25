@@ -79,8 +79,15 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Install mkosi + OVMF
-        run: sudo apt-get update && sudo apt-get install -y mkosi ovmf qemu-system-x86
+      - name: Install mkosi + OVMF + boot tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mkosi ovmf qemu-system-x86
+          # ukify + systemd-boot bits are required for Bootable=yes images;
+          # noble may name them differently across releases — try both.
+          sudo apt-get install -y systemd-ukify systemd-boot-efi || \
+            sudo apt-get install -y ukify || true
+          which ukify || true
       - name: Build appliance image
         run: |
           set -o pipefail
