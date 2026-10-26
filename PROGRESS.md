@@ -501,6 +501,21 @@ What remains of G6 after this: the author's daily-driver session on
 hardware — docs/DAILY-DRIVER.md is the procedure; CI cannot do this one
 for us.
 
+### Day 5 close-out — the [skip ci] trap, and the day's ledger
+
+Find: the gallery commit-back push (ce1d982) triggered ZERO runs — its
+own commit message contained the literal marker string (documenting the
+gallery commits), and GitHub honors skip markers in the HEAD commit
+message of a push. The workflow change shipped unverified; the next
+clean-message push is its first execution. Recorded in HANDOFF rule 1.
+
+The scheduled items this session, each its own green iteration:
+perms (r1 red → r3 green, the Ledger-free read rule), Agent Hub + live
+consent loop (r2: gate state reset across image boots), Timeline v0,
+gallery commit-back, daily-driver prep (DAILY-DRIVER.md + README ladder
++ HANDOFF refresh). Seven g6 markers ride every image boot. What is left
+is metal: the author's day on the machine.
+
 Next: Timeline/undo projection (plan Day 5), then gallery commit-back.
 
 

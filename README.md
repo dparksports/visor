@@ -38,7 +38,7 @@ the broker wiring — see [PROGRESS.md](PROGRESS.md) and the ladder below.
 | G3 — appliance leg | squashfs read-only root, A/B partitions, atomic update + rollback demonstrated by boot_test on both slots |
 | G4 — Windows leg | unattended provisioning + fence. **CI half DONE 2026-10-25**: fenced guest boots inside the image (`-net none` + live forward-drop), `GATE G4 (CI half): PASS`. Windows bring-your-own-ISO half: docs/WINDOWS-VM.md, rig-witnessed |
 | G5 — agent leg | **DONE 2026-10-25 (kernel half)**: harnessOS vendored in-image (commit de5108d); three-beats + `journal verify` proven by the image itself on every push (`GATE G5: PASS`, 188 MiB). Desktop surfaces (panel/review cards/Agent Hub) → G6 |
-| G6 — product | **partial**: iteration gallery regenerated + uploaded every run (scripts/build_gallery.py). Remaining: agent desktop UI over the journal; author daily-driver session on hardware |
+| G6 — product | **CI-provable half DONE 2026-10-26**: the agent desktop rides every image boot on seven markers — resident broker (g6.broker), review panel (g6.panel), journaled approve/reject (g6.review), desktop-user perms via group reads + narrow sudo levers (g6.perms), Agent Hub with grants/kill (g6.hub), the live consent loop end-to-end (g6.loop), and the Timeline scrub axis (g6.timeline); the iteration gallery commits itself back on green pushes to main. Remaining: the author's daily-driver session on hardware — docs/DAILY-DRIVER.md is the procedure |
 
 ## Layout
 

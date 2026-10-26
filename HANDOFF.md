@@ -11,22 +11,46 @@ A/B updates, default-deny egress) with a Windows-polished Fluent Wayland
 desktop, a governed Windows VM instead of Wine, and harnessOS consumed as
 the agent trust service (monitor/ledger/effectors) — never forked.
 
-## Where it stands (2026-10-25, end of Day 1 — G0+G1+G2 GREEN)
+## Where it stands (2026-10-26 — G0..G5 + G6's CI half GREEN)
 
 - **G0 boot leg**: Debian 6.1 kernel + Rust static init (PID 1); v1 markers,
   budgets enforced (`test/gate_g0.py`).
-- **G1 hardening leg**: lockdown=confidentiality + 15-check in-guest block,
-  **parity oracle** — Rust and busybox-sh inits print byte-identical G1
-  blocks (`test/gate_g1.py`). Green on rig + both CI legs.
+- **G1 hardening leg**: lockdown=confidentiality + 16-check in-guest block,
+  parity oracle (Rust and busybox-sh inits byte-identical; SPEC-BOOT v1.2
+  with the `kernel=` line).
 - **G2 desktop leg**: mkosi Debian trixie image (labwc + waybar + firefox-esr
-  + hardening + nftables default-deny) **builds and boots in CI** — compositor
-  and taskbar alive headless, policy verified, **in-use ≈199 MiB**,
-  `GATE G2: PASS` as a REQUIRED job with a 512 MiB budget assertion.
-  Boot method: extract kernel from the image + `qemu -kernel` (noble's
-  bootctl 255 lacks kernel-identify; revisit with Bootable=yes at G3).
+  + hardening + nftables default-deny) builds and boots in CI, REQUIRED,
+  in-use ≈200 MiB.
+- **G3 appliance leg**: GPT disk with root-A/root-B, NTFS data, meta slot
+  flag; in-image update/rollback; `GATE G3: PASS` on the full cycle.
+- **G4 Windows leg**: CI half green (fenced guest booted by in-image qemu,
+  `-net none`); Windows itself is bring-your-own-ISO (docs/WINDOWS-VM.md).
+- **G5 agent leg**: harnessOS vendored (`/opt/harnessOS`, commit de5108d,
+  VENDORED.md); three-beats + chain verify run by the image every push.
+- **G6 product (CI-provable half)**: resident broker + the desktop agent
+  surface on seven g6 markers every image boot — review panel with
+  JOURNALED approve/reject, desktop-user perms (group reads, Ledger-free
+  console set; narrow sudo levers for decide/kill), Agent Hub
+  (status/grants/kill), the live consent loop (real run → real ask → real
+  human decision → resumed execution, all in-CI), and the Timeline scrub
+  axis. The iteration gallery commits itself back on green main pushes.
 
-All three CI jobs required: boot-leg-ubuntu (incl. G1 parity), 
-boot-leg-windows (musl cross-build path), appliance-image (G2 gate).
+All three CI jobs required: boot-leg-ubuntu (incl. G1 parity),
+boot-leg-windows (musl cross-build path), appliance-image (G2+G3+G5+G4
+gates + gallery).
+
+## What is left
+
+1. **The real G6**: the author's daily-driver session on hardware —
+   docs/DAILY-DRIVER.md is the checklist; journal the session in
+   PROGRESS.md and move the ladder row to DONE.
+2. Bootloader story (G3.1): replace extract-kernel boot with a real
+   bootloader once the toolchain has systemd 256+ (Bootable=yes) or
+   extlinux.
+3. Desktop-compromise hardening: a broker-owned decision socket instead
+   of sudo levers is an upstream protocol proposal (BROKER-SEAM rule 2) —
+   propose, don't fork.
+4. A real SIGKILL drill through the hub's kill lever (rig work, not CI).
 
 ## How to build and test (any host with python3 + QEMU; cargo optional)
 
@@ -44,28 +68,18 @@ contract) — the leg still boots and passes.
 ## The rules that must not drift
 
 1. Boot is sacred: CI boots every push; a boot regression blocks merge.
+   (And never put the literal skip-ci marker in a push commit message —
+   GitHub honors it and skips the run entirely; found 2026-10-26.)
 2. Marker contract (SPEC-BOOT.md) changes are version bumps, never silent.
 3. harnessOS protocol is consumed, never forked; the seam doc is
-   `docs/BROKER-SEAM.md`.
+   `docs/BROKER-SEAM.md`. The desktop-user read surface is the
+   Ledger-free console set (approvals list, metrics, journal tail,
+   journal verify) — `run list` opens journals O_RDWR (operator-is-root
+   upstream).
 4. Exit codes: 0 ok, 1 usage, 2 failure — everywhere.
 5. No telemetry, no accounts, no phone-home — including "helpful" ones.
-
-## Next session's work (in order)
-
-1. **G3 appliance leg** — squashfs/verity read-only root, NTFS data
-   partition, A/B slots, atomic update + rollback demonstrated by boot_test
-   on both slots. Replaces the extract-kernel G2 boot with a bootloader
-   story (Bootable=yes once the toolchain has systemd 256+, or
-   extlinux/syslinux). Consider a `test/gate_g3.py` asserting: update →
-   boot slot B → rollback → boot slot A.
-2. **SPEC-BOOT v2 candidate** — add `kernel=<release>` (uname) to the G1
-   block; closes the `kernel_version: null` gap.
-3. **G4 Windows VM leg** — unattended provisioning wizard + snapshot/
-   rollback + egress fence (the VM-as-effector pattern, docs/BROKER-SEAM.md).
-4. **G5 agent leg** — harnessOS consumed via its service API behind the
-   broker seam; review cards render journal records; chain verifies.
-5. **G6 product** — daily-usable machine for the author; iteration gallery
-   auto-published from build/metrics*.json.
+6. Gate blocks that carry state must reset it first: gate boots share
+   the image's persisted broker state (the g6.loop r2 find).
 
 ## Rig facts (the machine this was built on)
 
