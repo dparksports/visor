@@ -459,8 +459,9 @@ adm = [r for r in recs if r["type"] == "intent.admitted"]
 assert any("93.184.216.34" in (r["payload"].get("capability") or "")
            for r in adm), "the grant never reached the record"
 EASSERT1
-  # set empty at boot: no grant leaks across boots
-  nft list set inet visor agent_egress 2>/dev/null | grep -q 'elements = { }'     || { echo "set not empty at boot" >> "$ELOG"; G6E=1; }
+  # set empty at boot: no grant leaks across boots (an empty nft set
+  # prints NO elements line at all — count addresses, don't grep syntax)
+  [ -z "$(nft list set inet visor agent_egress 2>/dev/null            | grep -o '[0-9]\+\.[0-9]\+\.[0-9]\+\.[0-9]\+')" ]     || { echo "set not empty at boot" >> "$ELOG"; G6E=1; }
   /usr/local/sbin/visor-egress.sh add 93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
   nft list set inet visor agent_egress 2>/dev/null | grep -q '93.184.216.34'     || { echo "add did not land in the set" >> "$ELOG"; G6E=1; }
   /usr/local/sbin/visor-egress.sh add 93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
@@ -513,6 +514,47 @@ VASSERT
   else
     mark "g6.vm fail"; FAIL=1
     cat "$VLOG" > /dev/console 2>&1 || true
+  fi
+fi
+
+# ---- G6: the agent store — governed, checksum-verified installs ----
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6S=0
+  SLOG=/tmp/g6store.log
+  : > "$SLOG"
+  rm -rf /var/lib/visor/runs/g6store
+  python3 - <<'SPKG' || G6S=1
+import sys, json, hashlib
+sys.path.insert(0, "/opt/harnessOS/src")   # the image's vendored harness —
+from protocol import canonicalize           # the same import harness_cli does
+skill = {"name": "g6-demo", "description": "store gate artifact",
+         "steps": [{"kind": "final", "answer": "demo"}]}
+pkg = {"skill_name": "g6-demo", "skill": skill,
+       "checksum": "sha256:" + hashlib.sha256(canonicalize(skill)).hexdigest()}
+json.dump([{"kind": "intent",
+            "intent": {"kind": "package.install", "package": pkg}}],
+          open("/tmp/g6store-steps.json", "w"))
+SPKG
+  p run submit --goal "store install gate" --steps-file /tmp/g6store-steps.json     --run-id g6store --cap allow_install=true >> "$SLOG" 2>&1 || G6S=1
+  python3 - <<'SASSERT' || G6S=1
+import json
+run = [json.loads(l) for l in open("/var/lib/visor/runs/g6store/journal.jsonl")
+       if l.strip()]
+adm = [r for r in run if r["type"] == "intent.admitted"]
+assert any("install" in (r["payload"].get("capability") or "") for r in adm),     "install never admitted"
+eff = [r for r in run if r["type"] == "effect.executed"]
+assert eff and eff[-1]["payload"]["receipt"].get("skill_id"), "no installed skill_id"
+reg = [json.loads(l) for l in
+       open("/var/lib/visor/runs/registry.journal.jsonl") if l.strip()]
+assert any(r["payload"].get("name") == "g6-demo"
+           and r["payload"].get("kind") == "skill" for r in reg),     "artifact never registered"
+SASSERT
+  /usr/local/bin/visor-store --status >> "$SLOG" 2>&1 || G6S=1
+  if [ "$G6S" = 0 ]; then
+    mark "g6.store ok"
+  else
+    mark "g6.store fail"; FAIL=1
+    cat "$SLOG" > /dev/console 2>&1 || true
   fi
 fi
 
