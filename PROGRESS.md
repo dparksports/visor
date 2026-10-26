@@ -813,3 +813,23 @@ read; the telnet serial channel turns the guest into an interrogable
 system even with no network. And the decisive instrument was the
 unconditional first-line console announcement in .profile — proving a
 negative (".profile is never sourced") in one boot.
+
+### Day 7 addendum — DESKTOP LIVE on the rig, verified for the author
+
+With `/bin/login` grafted into the rig image (extracted pure-python from
+the pool .deb, shipped in 90 KB over the serial console as base64 — the
+image has no network), the chain completed: autologin → login -f →
+.profile → supervisor (XDG owned) → labwc → autostart → waybar with the
+live "Agents: idle" module, fence indicator, clock. Screendump evidence
+in build/session/session.png; the author took the keyboard from there.
+
+The CI-built image ships the same fix properly (`login` package added;
+`g2.loginbin ok` required marker) — the graft was only to unblock the
+rig while the artifact-quota recalc (6-12 h) still blocked fresh CI
+uploads. The quota recalc also swallowed the gallery commit-back once;
+it self-heals on the next green push.
+
+Technique recorded: the image has no network and no apt ON PURPOSE, so
+patching it means pool .deb → python ar/xz extraction → serial-console
+base64 → init=/bin/sh graft. The same path works for any single-binary
+rescue.
