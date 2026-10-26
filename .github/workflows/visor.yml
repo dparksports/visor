@@ -222,3 +222,21 @@ jobs:
           name: appliance-image-img
           path: mkosi/visor-g2.img
           if-no-files-found: ignore
+      - name: Publish boot assets for live sessions
+        # kernel + initrd extracted from the image — with these and the
+        # image artifact, any host can boot visorOS graphically in QEMU
+        # (scripts/rig_session.sh): no visor.test flag, no poweroff, a
+        # real desktop session. This is the daily-driver path until the
+        # bootloader story (G3.1) lands.
+        if: always()
+        run: |
+          mkdir -p boot-assets
+          cp /tmp/visor-vmlinuz /tmp/visor-initrd boot-assets/ 2>/dev/null \
+            || { echo "boot assets missing (build failed earlier?)"; exit 0; }
+          ls -la boot-assets/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boot-assets
+          path: boot-assets/
+          if-no-files-found: ignore
