@@ -462,6 +462,15 @@ validation (refuses unlisted/non-numeric pids, interactive loop survives
 bare `kill`). A real SIGKILL drill through the hub lever is rig work, not
 CI — noted open.
 
+r2 find (run `40256723524` red, then green): the FIRST boot of the image
+passed everything (`g6.hub ok`, `g6.loop ok`), but the G5 gate's boot of
+the same image failed `g6.loop` with `ask never appeared (pend=0)` — gate
+boots share the image's persisted broker state, and the previous boot's
+approved decision let the resubmitted run finish without ever parking.
+Every gate block must reset its own state first: `rm -rf runs/g6loop` +
+its ask file before submit. Same reason g6.review/g6.perms rm their asks
+— now applied to the loop too.
+
 Next: Timeline/undo projection (plan Day 5), then gallery commit-back.
 
 

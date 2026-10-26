@@ -272,6 +272,11 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   G6L=0
   LOOPLOG=/tmp/g6loop.log
   : > "$LOOPLOG"
+  # gate boots share the image's persisted broker state — reset OUR state
+  # so the loop replays fresh (a previously-decided ask would make submit
+  # finish immediately and the pending poll would never see it)
+  rm -rf /var/lib/visor/runs/g6loop
+  rm -f /var/lib/visor/runs/approvals/g6loop.*.ask.json
   cat > /tmp/g6loop-steps.json <<'EOF'
 [{"kind": "intent", "intent": {"kind": "run_command", "argv": ["echo", "live-consent-loop"]}},
  {"kind": "final", "answer": "live consent loop done"}]
@@ -321,6 +326,20 @@ PYEOF
   else
     mark "g6.loop fail"; FAIL=1
     cat "$LOOPLOG" > /dev/console 2>&1 || true
+  fi
+fi
+
+# ---- G6: timeline projection — the journal as a scrub axis ----
+# The g6loop run (above) is the fixture: the rendered timeline must show
+# the cut point (run.resumed) and the human decision that unblocked it.
+if [ -x /usr/local/bin/visor-timeline ]; then
+  if out=$(/usr/local/bin/visor-timeline --render g6loop 2>&1) \
+     && printf '%s' "$out" | grep -q 'run.resumed' \
+     && printf '%s' "$out" | grep -q 'human-approved'; then
+    mark "g6.timeline ok"
+  else
+    mark "g6.timeline fail"; FAIL=1
+    printf '%s\n' "$out" > /dev/console 2>&1 || true
   fi
 fi
 
