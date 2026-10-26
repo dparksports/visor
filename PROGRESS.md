@@ -766,3 +766,50 @@ consent ✓, 4 kill drill ✓, 5 upstream+proposal ✓, 6 egress hot-load ✓
 ✓, 11 gallery ✓, 12 closed by analysis. Eleven g6 markers now ride
 every image boot; the machine is daily-drivable in QEMU and the
 remaining work is metal, migration, and upstream.
+
+## Day 7 — the live-session verification for the author (the honest finds)
+
+The author asked to run the OS for verification — and it failed, three
+layers deep. Each layer journaled:
+
+1. **Stale rig assets.** The rig's cached image predated the session-
+   supervisor fix (it contained the exact dying-desktop bug reported).
+   Fixed by re-fetching from the latest green run — then the FRESH
+   image ALSO failed the same way. Not stale assets after all.
+
+2. **XDG_RUNTIME_DIR unset (session r3, commit 3dca931).** labwc
+   refuses to start without it. pam_systemd only sets it when the
+   autologin loses the boot-order race against logind — the desktop
+   worked or didn't by luck. CI never saw it: the gate's test path
+   exports the var manually. The session now owns its runtime dir
+   ($HOME/.local/run) and no longer depends on logind timing at all.
+
+3. **THE REAL ONE — /bin/login missing from the image (r4, 95d2844).**
+   With the supervisor instrumented to announce on the console, the
+   announcement never appeared: .profile was never sourced. The
+   journal said it flat out: `agetty: tty1: can't exec /bin/login: No
+   such file or directory` — looping every 10 seconds. Debian trixie
+   SPLIT /bin/login out of util-linux into the `login` package, and
+   the image builds from the rolling archive: yesterday's build
+   predated the drift (working desktop in iteration 1), today's
+   postdated it (dead console). Debian archive drift broke the live
+   path while CI stayed green, because **the test path never runs
+   login** — the same test-path divergence class as the XDG find.
+   Fixed: `login` added to Packages; a new required `g2.loginbin ok`
+   marker asserts the binary every CI boot so drift can never silently
+   recur.
+
+4. **Artifact quota (07c7c34).** The first CI run of the fix went red
+   ONLY at artifact upload: 2.1 GB of image per run against the free
+   tier's 500 MB storage, usage recalculated hours late. Every gate
+   had passed before it (build, G2 boot with g2.loginbin, UEFI,
+   ro-root, G3/G5/G4 — all success). All old artifacts deleted;
+   image artifact now retains 2 days — enough for a rig fetch, no
+   accumulation.
+
+Diagnostic technique worth keeping: a persist-mode boot (--persist)
+leaves the guest's logs on the real disk for an init=/bin/sh pass to
+read; the telnet serial channel turns the guest into an interrogable
+system even with no network. And the decisive instrument was the
+unconditional first-line console announcement in .profile — proving a
+negative (".profile is never sourced") in one boot.
