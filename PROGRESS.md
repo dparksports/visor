@@ -520,3 +520,44 @@ Next: Timeline/undo projection (plan Day 5), then gallery commit-back.
 
 
 
+
+## Day 6 — Iteration 1: the live session — visorOS boots to a DESKTOP
+
+**Witnessed on the rig** (WHPX, windowed, run 40267683458's image +
+boot-assets artifacts; screendump evidence in build/session/session.png):
+
+```
+CI image + kernel/initrd → qemu -kernel, NO visor.test flag
+→ systemd → getty@tty1 autologin → .profile exec labwc
+→ DESKTOP LIVE: labwc compositor + waybar (clock 18:36, tray, layout)
+```
+
+The image was always a live machine waiting to be booted without the
+test flag; now the path is one command: `scripts/rig_session.sh up`
+(windowed; --headless; --persist; shot/down via the telnet monitor).
+CI publishes the boot assets every green run, so any host with QEMU
+can do this. Daily-driving in QEMU starts here.
+
+Four finds, all rehearsed into fixes before the witness:
+
+1. **MSYS path conversion mangles the kernel cmdline** — Git Bash
+   converted `root=/dev/sda1` inside `-append` to a Windows path; the
+   initramfs tried to mount `C:/Program` and dropped to its shell.
+   CI (Linux) and boot_test.py (python list-args, no shell) never hit
+   it. Fix: `MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"` on the exec,
+   qemu runs with cwd=build/session and relative paths only.
+2. **Telnet monitor needs the connection held open** — closing right
+   after send drops the command before QEMU executes it (screendump
+   silently never happened). Fix: 1.5 s hold, then poll for the file.
+3. **A heredoc inside a shell FUNCTION called in a subshell silently
+   no-ops under Git Bash** — mon() as written produced no file and no
+   error while the byte-identical inline form worked. shot() now uses
+   the inline body. Unexplained; recorded.
+4. **Headless `-display none` starves wlroots** — autologin exec'd
+   labwc, which died for lack of a connector (getty respawn loop on
+   serial). Windowed SDL boot: connector present, desktop lives. The
+   headless rehearsal mode boots to the tty only — fine for serial
+   evidence, useless for desktop evidence.
+
+Next: Iteration 2 — Fluent desktop substance (waybar agent module,
+wofi, swaybg, tokens live-read; CI screenshots).

@@ -56,15 +56,18 @@ fetch_assets() {
   echo "assets ready: $(ls -la "$SESS" | tail -4)"
 }
 
-mon() {  # send one monitor command over the telnet monitor
+mon() {  # send one monitor command over the telnet monitor; hold the
+         # connection open — QEMU executes the line only after the echo
+         # stream settles (closing instantly drops it, rehearsal find #2)
   "$PY" - "$MONPORT" "$1" <<'PYEOF'
-import socket, sys
+import socket, sys, time
 port, cmd = int(sys.argv[1]), sys.argv[2]
 s = socket.create_connection(("127.0.0.1", port), timeout=5)
 s.sendall((cmd + "\n").encode())
+time.sleep(1.5)
 try:
-    s.settimeout(2)
-    print(s.recv(4096).decode(errors="replace").strip())
+    s.settimeout(1)
+    s.recv(65536)
 except socket.timeout:
     pass
 s.close()
@@ -74,8 +77,25 @@ PYEOF
 shot() {
   out=${1:-$SESS/session.png}
   ppm=$SESS/shot.ppm
-  (cd "$SESS" && mon "$MONPORT" "screendump shot.ppm") >/dev/null 2>&1
-  sleep 1
+  rm -f "$ppm"
+  # inline (not via mon()): the function-in-subshell heredoc form silently
+  # no-ops under Git Bash — the identical inline body is proven (find #3)
+  (cd "$SESS" && "$PY" - "$MONPORT" <<'PYEOF'
+import socket, sys, time
+port = int(sys.argv[1])
+s = socket.create_connection(("127.0.0.1", port), timeout=5)
+s.sendall(b"screendump shot.ppm\n")
+time.sleep(1.5)
+try:
+    s.settimeout(1)
+    s.recv(65536)
+except socket.timeout:
+    pass
+s.close()
+PYEOF
+  ) >/dev/null 2>&1
+  i=0
+  while [ $i -lt 10 ] && [ ! -f "$ppm" ]; do sleep 0.5; i=$((i + 1)); done
   [ -f "$ppm" ] || { echo "no screendump — is the session up?" >&2; return 2; }
   "$PY" - "$ppm" "$out" <<'PYEOF'
 import struct, sys, zlib
@@ -122,13 +142,20 @@ case "$cmd" in
     echo "booting visorOS live (no visor.test flag — desktop session, no poweroff)"
     echo "serial: $SESS/serial.log   monitor: telnet 127.0.0.1:$MONPORT"
     echo "stop cleanly: scripts/rig_session.sh down"
+    # MSYS path conversion mangles root=/dev/sda1 inside -append when qemu
+    # is exec'd from Git Bash (rehearsal find #1) — suppress it for this
+    # exec; every path we pass is relative to $SESS, qemu's cwd.
+    # (boot_test.py never hit this: python subprocess list-args bypass
+    # the shell entirely.)
+    cd "$SESS" || exit 2
+    MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
     exec "$QEMU" -machine q35 -m 2048 -smp 2 \
       -accel whpx -accel tcg \
-      -kernel "$SESS/vmlinuz" -initrd "$SESS/initrd" \
+      -kernel vmlinuz -initrd initrd \
       -append "root=/dev/sda1 rw console=tty0 console=ttyS0" \
-      -drive "file=$SESS/visor-g2.img,format=raw$( [ "$PERSIST" = 1 ] || echo ,snapshot=on )" \
+      -drive "file=visor-g2.img,format=raw$( [ "$PERSIST" = 1 ] || echo ,snapshot=on )" \
       $DISP -vga virtio -usb -device usb-tablet \
-      -serial "file:$SESS/serial.log" \
+      -serial "file:serial.log" \
       -monitor "telnet:127.0.0.1:$MONPORT,server,nowait" \
       -net none
     ;;
