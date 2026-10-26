@@ -7,5 +7,5 @@ artifacts; the ladder and verdicts live in PROGRESS.md.
 | metrics file | witnessed |
 |---|---|
 | `metrics-g3.json` | A/B cycle: update→B, rollback→A |
-| `metrics-g4.json` | vm_boot True, no_egress True, outer uptime 35.8s |
-| `metrics-g5.json` | three-beats True, chain True, in-use 202.4 MiB |
+| `metrics-g4.json` | vm_boot True, no_egress True, outer uptime 43.87s |
+| `metrics-g5.json` | three-beats True, chain True, in-use 206.5 MiB |
