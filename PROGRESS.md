@@ -589,3 +589,29 @@ in .profile meant any compositor death ends the session. Fixed:
   marker this round; graduates once proven across runners).
 
 Next: Iteration 3 — consent dialog v0 (grants rendered at run start).
+
+## Day 6 (cont. 2) — Iteration 3: the consent dialog
+
+`visor-consent` (Win+C): the capability grant recorded at `run.started`,
+rendered in consent language — "may run: echo, ls", "net, only:
+arxiv.org", amber "needs your approval before: run_command", or green
+"nothing — no commands, no reads, no net, no spawn" — plus a live
+chain-verified line. The ask-side (may THIS action run?) remains the
+review cards; this is the what-did-I-agree-to projection. Ledger-free
+(the run's own journal); `--render RUN` is the machine path. Rehearsed
+against ask-only, grants-rich, and missing runs.
+
+`g6.consent ok` rides test boots: renders the g6loop fixture's grant and
+requires the approval line, the grant header, and a verified chain.
+
+Iteration 2 r2 (same push): the first CI screenshot round showed the
+compositor + swaybg but NO bar in frame while `g2.waybar ok` passed —
+process-alive is not bar-mapped (the module's first python call delays
+the first render under tcg). Settle raised to 10 s; waybar now logs to
+~/.local/state/visor/waybar.log with a tail riding the serial; and the
+CI extractor strips the guest's CRLF before fencing (the first round's
+anchored grep never matched — ONLCR; found by decoding the block by
+hand and by a YAML-breaking CR byte that double-unescaping planted in
+the workflow — fixed escape-free).
+
+Next: Iteration 4 — the hub kill drill, in CI.

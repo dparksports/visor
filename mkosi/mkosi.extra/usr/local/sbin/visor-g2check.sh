@@ -359,6 +359,16 @@ if [ -x /usr/local/bin/visor-timeline ]; then
   fi
 fi
 
+# ---- G6: consent dialog — the grant at run start, rendered ----
+if [ -x /usr/local/bin/visor-consent ]; then
+  if out=$(/usr/local/bin/visor-consent --render g6loop 2>&1)      && printf '%s' "$out" | grep -q 'granted at start'      && printf '%s' "$out" | grep -q 'run_command'      && printf '%s' "$out" | grep -q 'verified'; then
+    mark "g6.consent ok"
+  else
+    mark "g6.consent fail"; FAIL=1
+    printf '%s' "$out" > /dev/console 2>&1 || true
+  fi
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \

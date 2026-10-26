@@ -1,0 +1,134 @@
+#!/bin/sh
+# visorOS consent dialog v0 (Iteration 3) — what a run was GRANTED at
+# start, in consent language. Win+C opens this in a foot window.
+#
+# A projection of run.started (the capability grant, journaled by the
+# broker before any intent is decided). The ask-side consent (may this
+# SPECIFIC action run?) is the review cards (Win+K); this is the
+# what-did-I-agree-to view. Ledger-free read: the run's own journal.
+#
+#   (no args)      interactive — latest completed run
+#   RUN            interactive — that run
+#   --render RUN   one-shot text card (gates, pipes)
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+BROKER=/var/lib/visor
+
+hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
+hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
+
+usage() { echo "usage: visor-consent [RUN | --render RUN]" >&2; return 1; }
+
+# the consent card. argv: DATAFILE RUNID — records arrive as a file
+# argument (the `python3 - <<EOF` stdin trap again; see the panel header)
+card() {
+  python3 - "$@" <<'PYEOF'
+import json, sys
+data_file, run_id = sys.argv[1], sys.argv[2]
+try:
+    recs = json.load(open(data_file))["records"]
+except (KeyError, ValueError, OSError):
+    print("(journal unreadable)"); raise SystemExit(2)
+start = next((r for r in recs
+              if r["type"] == "run.started"
+              and r["payload"].get("run_id") == run_id), None)
+if start is None:
+    print(f"(no run.started for {run_id})"); raise SystemExit(2)
+caps = start["payload"].get("capabilities") or {}
+AMBER, GREEN, OFF = "\033[33m", "\033[32m", "\033[0m"
+print(f"=== consent — run {run_id} ===")
+print(f"goal:  {str(start['payload'].get('goal',''))[:64]}")
+print("granted at start:")
+lines = []
+if caps.get("allow_commands"):
+    lines.append("  may run:      " + ", ".join(caps["allow_commands"]))
+if caps.get("allow_read_paths"):
+    lines.append("  may read:     " + ", ".join(caps["allow_read_paths"]))
+if caps.get("allow_domains"):
+    lines.append("  net, only:    " + ", ".join(caps["allow_domains"]))
+for key, phrase in (("allow_spawn", "may spawn child runs"),
+                    ("allow_train", "may train models"),
+                    ("allow_install", "may install packages"),
+                    ("allow_memory", "may recall memory")):
+    if caps.get(key):
+        lines.append(f"  {phrase}")
+if (caps.get("ask_on") or {}).get("intents"):
+    lines.append(AMBER + "  needs your approval before: "
+                 + ", ".join(caps["ask_on"]["intents"]) + OFF)
+if not lines:
+    lines.append("  " + GREEN + "nothing — no commands, no reads, "
+                 "no net, no spawn" + OFF)
+print("\n".join(lines))
+PYEOF
+}
+
+fetch_run() {
+  t=$(mktemp) || return 1
+  hcj journal tail "$1" -n 400 > "$t" 2>/dev/null || { rm -f "$t"; return 1; }
+  printf '%s' "$t"
+}
+
+latest_run() {
+  t=$(mktemp) || return 1
+  hcj journal tail -n 120 > "$t" 2>/dev/null || { rm -f "$t"; return 1; }
+  rid=$(python3 - "$t" <<'PYEOF'
+import json, sys
+try:
+    recs = json.load(open(sys.argv[1]))["records"]
+except (KeyError, ValueError):
+    raise SystemExit(0)
+done = [r["payload"].get("run_id") for r in recs
+        if r["type"] == "sched.completed"]
+print(done[-1] if done else "")
+PYEOF
+  )
+  rm -f "$t"
+  printf '%s' "$rid"
+}
+
+case "${1:-}" in
+  --render)
+    [ $# -eq 2 ] || { usage; exit 1; }
+    t=$(fetch_run "$2") || { echo "no journal for run $2" >&2; exit 2; }
+    card "$t" "$2"
+    rc=$?
+    rm -f "$t"
+    hc journal verify "$2" >/dev/null 2>&1 \
+      && echo "chain: verified" || echo "chain: UNVERIFIED"
+    exit $rc
+    ;;
+  -h|--help) usage; exit 1 ;;
+  '') RUN=$(latest_run) ;;
+  *) RUN=$1 ;;
+esac
+
+# ---- interactive ----------------------------------------------------------
+draw() {
+  clear
+  if [ -n "$RUN" ]; then
+    t=$(fetch_run "$RUN") || t=""
+    if [ -n "$t" ]; then
+      card "$t" "$RUN"
+      rm -f "$t"
+    else
+      echo "  (no journal for run $RUN)"
+    fi
+  else
+    echo "  (no completed runs yet)"
+  fi
+  echo ""
+  echo "n RUN = switch | q=quit | Enter=redraw"
+}
+
+while :; do
+  draw
+  printf '> '
+  IFS= read -r line || exit 0
+  set -- $line
+  case "${1:-}" in
+    n) [ -n "${2:-}" ] && RUN=$2 || echo "usage: n RUN" ;;
+    q|quit) exit 0 ;;
+    '') ;;
+    *) echo "unknown command: $1" ;;
+  esac
+done
