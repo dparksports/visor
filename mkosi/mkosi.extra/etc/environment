@@ -1,0 +1,2 @@
+# visorOS: the desktop is UTF-8; C.UTF-8 ships in glibc (no locale-gen)
+LANG=C.UTF-8
