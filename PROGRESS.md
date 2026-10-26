@@ -365,3 +365,12 @@ Open items (next session, in order):
 - Agent Hub (status/grants/kill views over the journal) — plan Day 4.
 - Timeline/undo projection (`run.resumed`, overlay seq ranges) after that.
 
+### Day 5 addendum — witnessed in CI (run `40251111306`, all jobs green)
+
+Serial log markers from the image boot: `g6.broker ok`, `g6.panel ok`
+(now under the non-vacuous --status semantics — the console really ran),
+`g6.review ok` — approve/reject both journaled, guard refused, chain
+verified, in-image. boot-leg-ubuntu, boot-leg-windows, appliance-image
+(G2+G3+G5+G4 chain) all success. Review cards v1 is closed.
+
+
