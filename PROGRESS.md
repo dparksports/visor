@@ -733,3 +733,36 @@ the generic boot-leg row.
 
 Next: the it8 deliberate round (Bootable=yes + per-package runner
 installs + UEFI witness), then the SPEC-BOOT-sensitive claw-back (12).
+
+## Day 6 close — Iteration 8 scoped, Iteration 12 closed by analysis
+
+**Iteration 8 (bootloader, G3.1) — scoped to next session, deliberately.**
+The runner fix shipped (per-package systemd-boot-efi/ukify installs —
+noble's combined line failed atomically), and the UEFI handoff witness
+runs SOFT in CI every push (OVMF boot, no -kernel, grepping the kernel's
+own banner — currently reporting "not bootable yet" with diagnostics).
+But the flip itself cascade-checks into a full migration: a real ESP
+shifts every partition (root sda1 → sda2), re-plumbing mk_appliance's
+GPT carve, every gate's root= append, the CI kernel-extraction mount,
+and rig_session. Shipping it half-flipped breaks every gate at once.
+The migration is the plan of record; two commits today taught its
+lesson twice (the stash/leak, then the it9 workflow commit carrying
+it8's UEFI step) — one file touched by two iterations gets split
+staging or lands twice.
+
+**Iteration 12 (boot-time claw-back) — closed by analysis, no churn.**
+The designed claw-back ("deferred hardening after marker") turns out to
+have been the de-facto design since Day 1: BOTH inits print the boot
+markers before the G1 block, so uptime-to-marker already measures the
+pre-hardening fast path. The 0.37 s → 0.99 s delta is entirely
+kernel-cmdline cost (init_on_alloc/free, page_alloc.shuffle) paid
+before the init runs at all — the only ways to claw it back weaken G1's
+frozen posture on a leg already 5× inside budget. Conclusion: the
+posture is the price; the number is honest; SPEC-BOOT unchanged.
+
+**The dozen, closed:** 1 live session ✓, 2 desktop+supervisor ✓, 3
+consent ✓, 4 kill drill ✓, 5 upstream+proposal ✓, 6 egress hot-load ✓
+(3 rounds), 7 VM wizard ✓, 8 scoped with plan, 9 verity v0 ✓, 10 store
+✓, 11 gallery ✓, 12 closed by analysis. Eleven g6 markers now ride
+every image boot; the machine is daily-drivable in QEMU and the
+remaining work is metal, migration, and upstream.
