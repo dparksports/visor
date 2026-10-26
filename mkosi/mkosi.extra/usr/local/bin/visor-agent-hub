@@ -95,8 +95,11 @@ render() {
   if hcj metrics > "$t" 2>/dev/null; then
     python3 - "$t" <<'PYEOF'
 import json, sys
-m = json.load(open(sys.argv[1])).get("metrics", {})
-lines = [f"  {k}  {v}" for k, v in sorted(m.items())]
+# the console exports metrics as Prometheus TEXT, not a JSON object —
+# render the string (find: .items() on it traceback'd the live panel)
+m = str(json.load(open(sys.argv[1])).get("metrics", ""))
+lines = [f"  {l}" for l in m.splitlines()
+          if l.strip() and not l.startswith("#")][:8]
 print("\n".join(lines) if lines else "  (no metrics yet)")
 PYEOF
   else
