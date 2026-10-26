@@ -15,6 +15,9 @@ exec > /dev/console 2>&1
 
 FAIL=0
 mark() { echo "$1"; }
+# harnessOS console (json) against the broker root — one definition for
+# every gate block below
+p() { python3 /opt/harnessOS/src/harness_cli.py --root /var/lib/visor --json "$@"; }
 
 sleep 3   # let userspace settle
 
@@ -171,6 +174,13 @@ if [ -x /usr/local/bin/visor-agent-panel ] \
 else
   mark "g6.panel fail"; FAIL=1
 fi
+# agent hub v0: Ledger-free data path (W-h binding shipped in labwc rc.xml)
+if [ -x /usr/local/bin/visor-agent-hub ] \
+   && /usr/local/bin/visor-agent-hub --status >/dev/null 2>&1; then
+  mark "g6.hub ok"
+else
+  mark "g6.hub fail"; FAIL=1
+fi
 # review cards: the human decision loop, end to end, journaled. Upstream
 # operator-demo pattern — the ask file is the queue's contract. Both card
 # actions go through the panel's single action path (harness approvals
@@ -178,7 +188,6 @@ fi
 # must still verify. Test boots only (disposable broker state).
 if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   ADIR=/var/lib/visor/runs/approvals
-  p() { python3 /opt/harnessOS/src/harness_cli.py --root /var/lib/visor --json "$@"; }
   mkdir -p "$ADIR"
   rm -f "$ADIR"/*.ask.json
   cat > "$ADIR/g6review-a.intent-a.ask.json" <<'EOF'
@@ -251,6 +260,67 @@ PYEOF
     ls -la /var/lib/visor/runs/approvals > /dev/console 2>&1 || true
     sudo -l -U visor > /dev/console 2>&1 || true
     cat "$PERMLOG.status" "$PERMLOG.decide" > /dev/console 2>&1 || true
+  fi
+fi
+
+# ---- G6: live consent loop — real run, real ask, real decision, real effect ----
+# A run submitted with --ask-on parks on a monitor-escalated ask (not a
+# manufactured file); the panel's decide path answers it; resubmission
+# resumes the journaled run to completion. The whole human-in-the-loop
+# story, end to end, through the console surface only.
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6L=0
+  LOOPLOG=/tmp/g6loop.log
+  : > "$LOOPLOG"
+  cat > /tmp/g6loop-steps.json <<'EOF'
+[{"kind": "intent", "intent": {"kind": "run_command", "argv": ["echo", "live-consent-loop"]}},
+ {"kind": "final", "answer": "live consent loop done"}]
+EOF
+  submit() {
+    p run submit --goal "live consent loop gate" \
+      --steps-file /tmp/g6loop-steps.json --run-id g6loop \
+      --ask-on run_command
+  }
+  out=$(submit) || { echo "$out" >> "$LOOPLOG"; G6L=1; }
+  echo "$out" >> "$LOOPLOG"
+  # the run parks; wait for the monitor-escalated ask (CI tcg is slow)
+  pend=0; i=0
+  while [ $i -lt 60 ]; do
+    pend=$(p approvals list | python3 -c 'import json,sys; print(json.load(sys.stdin)["pending"])' 2>/dev/null || echo 0)
+    [ "$pend" = 1 ] && break
+    i=$((i + 1)); sleep 1
+  done
+  [ "$pend" = 1 ] || { echo "ask never appeared (pend=$pend)" >> "$LOOPLOG"; G6L=1; }
+  /usr/local/bin/visor-agent-panel --decide 1 --approve >> "$LOOPLOG" 2>&1 || G6L=1
+  out=$(submit) || { echo "$out" >> "$LOOPLOG"; G6L=1; }
+  echo "$out" >> "$LOOPLOG"
+  echo "$out" | grep -q '"outcome": "finished"' || G6L=1
+  python3 - <<'PYEOF' || G6L=1
+import json
+run = [json.loads(l) for l in open("/var/lib/visor/runs/g6loop/journal.jsonl")
+       if l.strip()]
+seq = [r["type"] for r in run]
+for t in ("intent.asked", "run.waiting", "run.resumed", "run.finished"):
+    assert t in seq, f"missing {t}"
+adm = [r for r in run if r["type"] == "intent.admitted"]
+assert any(r["payload"].get("capability") == "human-approved" for r in adm), \
+    "no human-approved admission"
+eff = [r for r in run if r["type"] == "effect.executed"]
+assert eff and eff[-1]["payload"]["receipt"].get("exit_code") == 0, \
+    "no executed effect"
+sysj = [json.loads(l) for l in
+        open("/var/lib/visor/runs/system.journal.jsonl") if l.strip()]
+assert any(r["type"] == "decision.human"
+           and "g6loop" in (r["payload"].get("ask_file") or "")
+           for r in sysj), "decision not journaled"
+PYEOF
+  p journal verify >/dev/null 2>&1 || G6L=1
+  p journal verify g6loop >/dev/null 2>&1 || G6L=1
+  if [ "$G6L" = 0 ]; then
+    mark "g6.loop ok"
+  else
+    mark "g6.loop fail"; FAIL=1
+    cat "$LOOPLOG" > /dev/console 2>&1 || true
   fi
 fi
 

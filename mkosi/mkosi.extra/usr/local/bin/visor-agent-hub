@@ -1,0 +1,181 @@
+#!/bin/sh
+# visorOS Agent Hub v0 (plan Day 4) — status, grants, and the kill lever,
+# as projections of the broker's own records (BROKER-SEAM surface map).
+# Win+H opens this in a foot window (labwc rc.xml binds W-h).
+#
+# The hub renders; it does not decide. Reads are plain console queries
+# (metrics / run list / approvals / journal) over the group-readable
+# broker root. The one write is `kill <pid>`: restricted to pids that
+# appear in the hub's own live-agent listing, raised through the narrow
+# sudoers lever when not root — the operator's red button, nothing else.
+#
+#   (no args)      interactive hub
+#   --status       data-path check (gates): every query must exit 0 clean
+#   --kill PID     signal a live agent process (validated against the
+#                  listing; sudo lever as the desktop user)
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+BROKER=/var/lib/visor
+
+case "$0" in
+  */*) SELF=$(readlink -f "$0") ;;
+  *)   SELF=$(command -v "$0") ;;
+esac
+
+hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
+hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
+
+usage() { echo "usage: visor-agent-hub [--status | --kill PID]" >&2; return 1; }
+
+# live agent processes: runs only — never the resident broker (watch)
+agent_pids() {
+  pgrep -f 'opt/harnessOS/src/run\.py|harness_cli\.py.*run submit' 2>/dev/null || true
+}
+
+# kill PID — validated against the listing, then the real SIGKILL
+do_kill() {
+  pid=$1
+  case "$pid" in ''|*[!0-9]*) usage; return 1 ;; esac
+  pids=$(agent_pids)
+  case "
+$pids
+" in
+    *"
+$pid
+"*) ;;  # pid is a listed agent process
+    *) echo "refusing: $pid is not a live agent process" >&2; return 1 ;;
+  esac
+  if [ "$(id -u)" != 0 ]; then
+    sudo -n "$SELF" --kill "$pid"
+    return
+  fi
+  if kill -9 "$pid" 2>/dev/null; then
+    printf '\033[31mkilled\033[0m pid %s (SIGKILL; the journal keeps the story)\n' "$pid"
+  else
+    echo "kill $pid failed" >&2
+    return 2
+  fi
+}
+
+case "${1:-}" in
+  --status)
+    # every console query must actually run and come back clean.
+    # Ledger-free queries only (metrics, approvals list, journal tail):
+    # run list opens the system journal O_RDWR — an operator-is-root
+    # posture upstream — which the desktop user must not need for reading.
+    out1=$(hc metrics 2>&1); rc1=$?
+    out2=$(hc approvals list 2>&1); rc2=$?
+    out3=$(hc journal tail -n 1 2>&1); rc3=$?
+    ok=1
+    [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || ok=0
+    # no journal yet is a legal early state, not a broken data path
+    if [ "$rc3" != 0 ]; then
+      case "$out3" in *"no journal at"*) ;; *) ok=0 ;; esac
+    fi
+    [ "$ok" = 1 ] || exit 1
+    case "$out1$out2$out3" in *Traceback*) exit 1 ;; esac
+    exit 0
+    ;;
+  --kill)
+    [ $# -eq 2 ] || { usage; exit 1; }
+    do_kill "$2"
+    exit $?
+    ;;
+  -h|--help) usage; exit 1 ;;
+  '') ;;
+  *) usage; exit 1 ;;
+esac
+
+# ---- interactive hub ------------------------------------------------------
+render() {
+  clear
+  echo "=== visorOS Agent Hub (v0) ===  $(date)"
+  echo "--- broker ---"
+  t=$(mktemp) || return 1
+  if hcj metrics > "$t" 2>/dev/null; then
+    python3 - "$t" <<'PYEOF'
+import json, sys
+m = json.load(open(sys.argv[1])).get("metrics", {})
+lines = [f"  {k}  {v}" for k, v in sorted(m.items())]
+print("\n".join(lines) if lines else "  (no metrics yet)")
+PYEOF
+  else
+    echo "  (metrics unreadable)"
+  fi
+  rm -f "$t"
+  echo "--- pending reviews ---"
+  t=$(mktemp) || return 1
+  if hcj approvals list > "$t" 2>/dev/null; then
+    python3 - "$t" <<'PYEOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+n = d.get("pending", 0)
+print(f"  {n} pending — Win+K opens the review cards" if n
+      else "  0 pending — the agents need nothing from you")
+PYEOF
+  else
+    echo "  (approvals unreadable)"
+  fi
+  rm -f "$t"
+  echo "--- runs (latest completions + grants at start) ---"
+  # Ledger-free view: sched.completed + run.started from the system
+  # journal via `journal tail` (plain read); capabilities come from each
+  # run's own journal, also a plain read.
+  t=$(mktemp) || return 1
+  if hcj journal tail -n 80 > "$t" 2>/dev/null; then
+    python3 - "$t" "$BROKER" <<'PYEOF'
+import json, os, sys
+try:
+    recs = json.load(open(sys.argv[1]))["records"]
+except (KeyError, ValueError):
+    print("  (journal unreadable)"); raise SystemExit
+root = sys.argv[2]
+for p in [r["payload"] for r in recs
+          if r["type"] == "sched.completed"][-5:]:
+    rid = p.get("run_id")
+    caps = ""
+    rj = os.path.join(root, "runs", rid, "journal.jsonl")
+    try:  # capabilities granted at run start, from the run's own journal
+        with open(rj) as f:
+            started = next(json.loads(l) for l in f if l.strip()
+                           and json.loads(l)["type"] == "run.started")
+        cap = started["payload"].get("capabilities") or {}
+        keys = sorted(k for k in cap if not k.startswith("_"))
+        caps = "  caps: " + (", ".join(keys) if keys else "none")
+    except (OSError, StopIteration, ValueError, KeyError):
+        caps = "  caps: ?"
+    print(f"  {rid}  {str(p.get('answer',''))[:40]}{caps}")
+done = [r for r in recs if r["type"] == "sched.completed"]
+if not done:
+    print("  (no runs yet)")
+PYEOF
+  else
+    echo "  (no runs yet)"
+  fi
+  rm -f "$t"
+  echo "--- live agent processes ---"
+  pids=$(agent_pids)
+  if [ -n "$pids" ]; then
+    ps -o pid=,args= -p "$(echo "$pids" | tr '\n' ',' | sed 's/,$//')" 2>/dev/null \
+      | sed 's/^/  /' || echo "$pids" | sed 's/^/  pid /'
+  else
+    echo "  (none — the broker idles)"
+  fi
+  echo ""
+  echo "kill PID | refresh=Enter | q=quit"
+}
+
+while :; do
+  render
+  printf '> '
+  IFS= read -r line || exit 0   # foot window closed — clean exit
+  set -- $line
+  case "${1:-}" in
+    kill)
+      if [ -n "${2:-}" ]; then do_kill "$2"; else echo "usage: kill PID"; fi
+      ;;
+    q|quit) exit 0 ;;
+    '') ;;
+    *) echo "unknown command: $1" ;;
+  esac
+done

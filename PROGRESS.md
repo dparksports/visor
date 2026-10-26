@@ -426,7 +426,43 @@ Writes stay exactly where they were: the sudo levers (root), whose paths
 journal through harnessOS. Panel `--status` and the runs view now obey
 this; the Agent Hub (next) is built on it from the start.
 
-Next: Agent Hub (plan Day 4) — status/grants/kill views over the journal.
+### Day 5 perms r3 — witnessed in CI (run `40255385838`, all green)
+
+`g6.perms ok` in the serial log: `--status` and `--decide 1 --approve`
+both proven AS user visor (Ledger-free reads + sudo lever), decision.human
+asserted, chain verified. Product-mode perms are closed.
+
+## Day 5 (cont. 2) — Agent Hub v0 + the live consent loop
+
+`visor-agent-hub` (Win+H, foot): broker metrics, pending-review count,
+latest run completions WITH the capabilities granted at start (read from
+each run's own journal — a projection, never a second source), and the
+live agent process listing. All reads Ledger-free per the perms rule.
+One write: `kill PID` — validated against the hub's own listing (never
+the resident broker), raised through its own narrow sudoers lever when
+not root. `g6.hub ok` rides every image boot (data path).
+
+`g6.loop ok` (test boots) — the human-in-the-loop story end to end,
+discovered while designing the hub: `run submit --steps-file --ask-on
+run_command` parks on a MONITOR-escalated ask (a real ask, not a
+manufactured file — first time in-gate), the panel decides it, and
+resubmitting resumes the journaled run to completion:
+
+```
+submit → intent.asked (program 'echo' not in allow_commands) → run.waiting
+panel --decide 1 --approve → decision.human (system journal)
+submit → run.resumed (from_seq) → intent.admitted capability=human-approved
+       → effect.executed (echo, exit 0) → run.finished; both chains verify
+```
+
+Host rehearsal: the loop block verbatim (two path-substitution artifacts
+chased — wrong broker root in a copied panel, and Windows python can't
+open MSYS /tmp paths inside heredocs; in-image paths are fine), hub kill
+validation (refuses unlisted/non-numeric pids, interactive loop survives
+bare `kill`). A real SIGKILL drill through the hub lever is rig work, not
+CI — noted open.
+
+Next: Timeline/undo projection (plan Day 5), then gallery commit-back.
 
 
 

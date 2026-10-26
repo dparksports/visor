@@ -5,4 +5,7 @@
 # is group-readable. Mode must be 0440 — visor-firstboot.sh enforces
 # that on every boot.
 visor ALL=(root) NOPASSWD: /usr/local/bin/visor-agent-panel --decide *
+# Agent Hub kill lever: pids are validated against the hub's own live
+# agent listing before this rule is ever reached
+visor ALL=(root) NOPASSWD: /usr/local/bin/visor-agent-hub --kill *
 

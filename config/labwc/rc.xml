@@ -31,6 +31,8 @@
     <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
     <!-- Win+K: attach intent to the focused object — ask an agent (G5) -->
     <keybind key="W-k"><action name="Execute" command="visor-agent-panel"/></keybind>
+    <!-- Win+H: Agent Hub — status, grants, kill lever (G6) -->
+    <keybind key="W-h"><action name="Execute" command="visor-agent-hub"/></keybind>
     <!-- Win+Shift+S: region screenshot (agent replay clips come from here) -->
     <keybind key="W-S-s"><action name="Execute" command="visor-screenshot"/></keybind>
   </keyboard>
