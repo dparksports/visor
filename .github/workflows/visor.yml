@@ -180,7 +180,7 @@ jobs:
           # G2 gate: all markers + memory budget (total-available < 512 MiB)
           ok=1
           for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
-                   "g2.nft_default_drop ok" "g2.compositor ok" "g2.waybar ok" \
+                   "g2.nft_default_drop ok" "g2.loginbin ok" "g2.compositor ok" "g2.waybar ok" \
                    "VISOR G2 HARDENING PASS" "VISOR G2 READY"; do
             grep -aq "$m" build-g2-serial.log || { echo "G2: missing marker: $m"; ok=0; }
           done

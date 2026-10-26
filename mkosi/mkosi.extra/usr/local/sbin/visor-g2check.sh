@@ -29,6 +29,15 @@ mark "uptime=$up"
 mark "mem_total_kb=$mt"
 mark "mem_available_kb=$ma"
 
+# /bin/login must exist: the live autologin execs it; trixie split it out
+# of util-linux (archive drift broke the live path while CI stayed green —
+# the test path never runs login)
+if [ -x /bin/login ]; then
+  mark "g2.loginbin ok"
+else
+  mark "g2.loginbin fail"; FAIL=1
+fi
+
 # browser present with platform telemetry policy staged
 if [ -x /usr/bin/firefox-esr ] && [ -f /etc/firefox/policies/policies.json ] \
    && grep -q '"DisableTelemetry": true' /etc/firefox/policies/policies.json; then
