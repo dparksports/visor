@@ -27,9 +27,27 @@ def _record_line(rec: dict):
             return (f"{payload.get('intent_id')}: ran {r.get('argv')} "
                     f"-> exit {r.get('exit_code')}")
         if kind == "read_file":
+            # inline content (under INLINE_LIMIT by the pass-by-reference
+            # rule) is the model's working set — a handle that drops it
+            # leaves the agent blind to what it just read (found live:
+            # the agent refused to fabricate a summary it couldn't see
+            # the inputs for, which is correct behavior over a context
+            # bug). Capped per line; the byte budget governs the total.
+            content = r.get("content")
+            if content is not None:
+                shown = content if len(content) <= 400 \
+                    else content[:397] + "..."
+                return (f"{payload.get('intent_id')}: read {r.get('path')} "
+                        f"({r.get('bytes_read')} bytes): {shown}")
             return (f"{payload.get('intent_id')}: read {r.get('path')} "
                     f"({r.get('bytes_read')} bytes)")
         if kind == "fetch_url":
+            content = r.get("content")
+            if content is not None:
+                shown = content if len(content) <= 400 \
+                    else content[:397] + "..."
+                return (f"{payload.get('intent_id')}: fetched {r.get('url')} "
+                        f"({r.get('bytes')} bytes): {shown}")
             return (f"{payload.get('intent_id')}: fetched {r.get('url')} "
                     f"({r.get('bytes')} bytes)")
         return f"{payload.get('intent_id')}: {kind}"

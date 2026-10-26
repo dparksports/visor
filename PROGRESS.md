@@ -648,3 +648,24 @@ g2.waybar ok).
 
 Next: Iteration 5 — upstream re-vendor (70fce74) + the decision-socket
 proposal.
+
+## Day 6 (cont. 4) — Iterations 4-5 closed
+
+**Kill drill GREEN** (run `40278882980`): `g6.kill ok` — live run,
+admitted and mid-effect, killed through the hub lever (guard refused the
+unlisted pid), journal dangling by design, resumed to completion, chain
+verified. The desktop artifact finally carries the full shell too:
+Start button, the "Agents: idle" status module, clock and tray, over
+the swaybg background — the token-compiled taskbar, objectively in CI.
+
+**Iteration 5 — upstream sync + proposal**: vendored src/ re-vendor at
+upstream `70fce74` (H Day 15 close-out, LIVE agent). Delta vs de5108d:
+`src/context.py` only (additive inline-content previews in read/fetch
+receipts); SPEC.md and everything else byte-identical — recorded in
+VENDORED.md. The decision-socket proposal is filed upstream as
+harnessOS issue #1 (unix socket + SO_PEERCRED; DECIDE executed by the
+broker; interactive-seat requirement sudoers can never express), with
+docs/PROPOSAL-decision-socket.md as visor's artifact of record. When
+upstream ships it, the sudo levers retire.
+
+Next: Iteration 6 — egress allowlist hot-load (the sacred-fence one).
