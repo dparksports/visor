@@ -63,8 +63,10 @@ inside it (click inside the window first so it captures them).
 ## The tour — things to try (5 minutes)
 
 Inside the visorOS window, use the **Windows key** (⊞) together with a
-letter. The Windows key means the one in the window — press it while
-the window has focus:
+letter — **after grabbing the keyboard**: click inside the window, then
+press **Ctrl+Alt+G**. On Windows PCs the host eats ⊞-combos for its own
+shortcuts (⊞+K is "Cast"), so the guest never sees them until you grab.
+Ctrl+Alt+G again releases the keyboard when you want your PC back:
 
 | Try this | What you get |
 |---|---|
