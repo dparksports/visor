@@ -614,4 +614,28 @@ anchored grep never matched — ONLCR; found by decoding the block by
 hand and by a YAML-breaking CR byte that double-unescaping planted in
 the workflow — fixed escape-free).
 
-Next: Iteration 4 — the hub kill drill, in CI.
+### Iteration 3 witnessed (run 40277148429, red on waybar only)
+
+`g6.consent ok` on its first ride (with g6.timeline, g6.loop, all seven
+g6 markers green). The run failed ONLY on `g2.waybar fail` — r2's log
+redirect needed ~/.local/state/visor, which the session supervisor
+mkdirs in live boots; test boots bypass the supervisor (g2check starts
+labwc directly), so waybar's `>>` failed on a missing directory and the
+line never launched. Find: an autostart chain must own its
+preconditions — `mkdir -p` now rides the autostart itself (r3). The
+live path was never broken; the gate caught the divergence, which is
+the gate doing its job.
+
+## Day 6 (cont. 3) — Iteration 4: the kill drill
+
+`g6.kill ok` (test boots): a ten-second run is submitted in the
+background, its live process is found by the hub's own listing pattern,
+the hub's guard must REFUSE an unlisted pid, the real pid is killed
+THROUGH `visor-agent-hub --kill` (SIGKILL), the journal must show no
+run.finished (dangling by design — the drill's race assert), and
+resubmission resumes to completion with the chain verified. The
+operator's red button, exercised end-to-end in CI; assertions
+rehearsed on synthetic journals before the push.
+
+Next: Iteration 5 — upstream re-vendor (70fce74) + the decision-socket
+proposal.

@@ -369,6 +369,66 @@ if [ -x /usr/local/bin/visor-consent ]; then
   fi
 fi
 
+# ---- G6: the kill drill — the hub lever, a live run, a real SIGKILL ----
+# A long run is submitted in the background; while it executes it is
+# killed THROUGH the hub's validated lever; the journal keeps the story
+# (no run.finished — dangling by design) and resubmission resumes to
+# completion: the three-beat semantics via the operator's red button.
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6K=0
+  KLOG=/tmp/g6kill.log
+  : > "$KLOG"
+  rm -rf /var/lib/visor/runs/g6kill
+  rm -f /var/lib/visor/runs/approvals/g6kill.*.ask.json
+  cat > /tmp/g6kill-steps.json <<'KSTEPS'
+[{"kind": "intent", "intent": {"kind": "run_command", "argv": ["sleep", "10"]}},
+ {"kind": "final", "answer": "kill drill done"}]
+KSTEPS
+  ksubmit() {
+    p run submit --goal "kill drill" --steps-file /tmp/g6kill-steps.json       --run-id g6kill --cap allow_commands=sleep
+  }
+  ( ksubmit >> "$KLOG" 2>&1 ) &
+  KSUB=$!
+  pid=""
+  i=0
+  while [ $i -lt 30 ]; do
+    pid=$(pgrep -f 'harness_cli.py.*run submit' | head -1)
+    [ -n "$pid" ] && break
+    i=$((i + 1)); sleep 1
+  done
+  [ -n "$pid" ] || { echo "run process never appeared" >> "$KLOG"; G6K=1; }
+  # the guard must refuse a pid that is not a live agent process
+  /usr/local/bin/visor-agent-hub --kill 999999 >> "$KLOG" 2>&1 && G6K=1
+  if [ -n "$pid" ]; then
+    /usr/local/bin/visor-agent-hub --kill "$pid" >> "$KLOG" 2>&1 || G6K=1
+    sleep 1
+    kill -0 "$pid" 2>/dev/null && { echo "pid survived the kill" >> "$KLOG"; G6K=1; }
+  fi
+  wait "$KSUB" 2>/dev/null || true
+  python3 - <<'KASSERT1' || G6K=1
+import json
+recs = [json.loads(l) for l in open("/var/lib/visor/runs/g6kill/journal.jsonl")
+        if l.strip()]
+seq = [r["type"] for r in recs]
+assert "run.finished" not in seq, f"run finished before the kill (race): {seq}"
+KASSERT1
+  ksubmit >> "$KLOG" 2>&1 || G6K=1
+  python3 - <<'KASSERT2' || G6K=1
+import json
+recs = [json.loads(l) for l in open("/var/lib/visor/runs/g6kill/journal.jsonl")
+        if l.strip()]
+seq = [r["type"] for r in recs]
+assert "run.resumed" in seq and "run.finished" in seq, f"no resume: {seq}"
+KASSERT2
+  p journal verify g6kill >> "$KLOG" 2>&1 || G6K=1
+  if [ "$G6K" = 0 ]; then
+    mark "g6.kill ok"
+  else
+    mark "g6.kill fail"; FAIL=1
+    cat "$KLOG" > /dev/console 2>&1 || true
+  fi
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \

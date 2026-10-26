@@ -3,5 +3,6 @@
 # the wallpaper and the taskbar come up. Right-click > Personalize writes
 # tokens.json; the next session start restyles everything.
 python3 "$HOME/.config/visor/waybar-style.py" "$HOME/.config/visor/tokens.json" "$HOME/.config/waybar/style.css"
+mkdir -p "$HOME/.local/state/visor"
 swaybg -c '#1e1e1e' &
 waybar >> "$HOME/.local/state/visor/waybar.log" 2>&1 &
