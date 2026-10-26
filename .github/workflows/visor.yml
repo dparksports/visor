@@ -270,6 +270,9 @@ jobs:
           name: appliance-image-img
           path: mkosi/visor-g2.img
           if-no-files-found: ignore
+          # the 2.1 GB disk dwarfs the free-tier artifact storage (500 MB);
+          # keep it briefly — long enough for a rig fetch, no accumulation
+          retention-days: 2
       - name: Publish boot assets for live sessions
         # kernel + initrd extracted from the image — with these and the
         # image artifact, any host can boot visorOS graphically in QEMU
