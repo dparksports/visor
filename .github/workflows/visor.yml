@@ -217,6 +217,7 @@ jobs:
         # precondition for the verified-root work.
         run: |
           set -euo pipefail
+          IMG=mkosi/visor-g2.img   # steps do not share shells — set locally
           timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "root=/dev/sda1 ro console=ttyS0"             -drive file="$IMG",format=raw             -display none -monitor none -serial file:build-ro-serial.log             -no-reboot || true
           grep -aq "login:" build-ro-serial.log             && echo "RO ROOT: userspace alive on a read-only root"             || { echo "RO ROOT: no login prompt"; tail -30 build-ro-serial.log; exit 1; }
       - name: G3 appliance gate (A/B slots + atomic update + rollback)
@@ -254,6 +255,7 @@ jobs:
           path: |
             build-mkosi.log
             build-g2-serial.log
+            build-ro-serial.log
             g2-desktop.png
             build/g3-*.log
             build/metrics-g3.json
