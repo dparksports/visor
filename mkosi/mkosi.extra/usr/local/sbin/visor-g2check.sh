@@ -433,6 +433,89 @@ KASSERT2
   fi
 fi
 
+# ---- G6: egress grant hot-load — the fence, precisely pierced ----
+# A run granted allow_domains carries the grant on the record
+# (run.started capabilities) BEFORE any packet could flow; the granted
+# address is hot-loaded into the agent_egress set and revoked after;
+# the set is EMPTY at boot (no grant persistence); every chain stays
+# policy drop throughout. v0: mechanism + invariants — the broker owns
+# the run-lifecycle wiring once the decision-socket surface lands
+# upstream (harnessOS#1).
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6E=0
+  ELOG=/tmp/g6egress.log
+  : > "$ELOG"
+  rm -rf /var/lib/visor/runs/g6egress
+  cat > /tmp/g6egress-steps.json <<'ESTEPS'
+[{"kind": "intent", "intent": {"kind": "fetch_url", "url": "http://93.184.216.34/"}},
+ {"kind": "final", "answer": "egress gate done"}]
+ESTEPS
+  p run submit --goal "egress grant gate" --steps-file /tmp/g6egress-steps.json     --run-id g6egress --cap allow_domains=93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
+  python3 - <<'EASSERT1' || G6E=1
+import json
+recs = [json.loads(l) for l in open("/var/lib/visor/runs/g6egress/journal.jsonl")
+        if l.strip()]
+adm = [r for r in recs if r["type"] == "intent.admitted"]
+assert any("93.184.216.34" in (r["payload"].get("capability") or "")
+           for r in adm), "the grant never reached the record"
+EASSERT1
+  # set empty at boot: no grant leaks across boots
+  nft list set inet visor agent_egress 2>/dev/null | grep -q 'elements = { }'     || { echo "set not empty at boot" >> "$ELOG"; G6E=1; }
+  /usr/local/sbin/visor-egress.sh add 93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
+  nft list set inet visor agent_egress 2>/dev/null | grep -q '93.184.216.34'     || { echo "add did not land in the set" >> "$ELOG"; G6E=1; }
+  /usr/local/sbin/visor-egress.sh add 93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
+  /usr/local/sbin/visor-egress.sh del 93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
+  /usr/local/sbin/visor-egress.sh del 93.184.216.34 >> "$ELOG" 2>&1 || G6E=1
+  nft list set inet visor agent_egress 2>/dev/null | grep -q '93.184.216.34'     && { echo "del did not revoke" >> "$ELOG"; G6E=1; }
+  # the fence itself never moved: all three chains still policy drop
+  [ "$(nft list ruleset 2>/dev/null | grep -c 'policy drop')" -ge 3 ]     || { echo "a chain lost policy drop" >> "$ELOG"; G6E=1; }
+  if [ "$G6E" = 0 ]; then
+    mark "g6.egress ok"
+  else
+    mark "g6.egress fail"; FAIL=1
+    cat "$ELOG" > /dev/console 2>&1 || true
+  fi
+fi
+
+# ---- G6: the fenced VM wizard — structure, fence, disposability ----
+# No Windows in CI (bring-your-own-license is the product shape); the
+# gate proves what CAN be proven: a staged profile's answer file parses
+# as real unattend XML, and the runner's argv carries the structural
+# fence (-net none) plus a disposable overlay over the profile.
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6V=0
+  VLOG=/tmp/g6vm.log
+  : > "$VLOG"
+  /usr/local/bin/visor-vm-wizard --make-test-profile >> "$VLOG" 2>&1 || G6V=1
+  python3 - <<'VASSERT' || G6V=1
+import xml.etree.ElementTree as ET
+root = ET.parse("/var/lib/visor-vm/profiles/g6vmtest"
+                 "/autounattend/autounattend.xml").getroot()
+assert root.tag.endswith("unattend"), root.tag
+ns = root.tag.split("}")[0].lstrip("{")
+assert "microsoft-com:unattend" in ns, ns
+settings = root.find(f"{{{ns}}}settings")
+assert settings is not None and settings.get("pass") == "windowsPE"
+VASSERT
+  argv=$(/usr/local/bin/visor-vm-run --profile g6vmtest --dry-run 2>>"$VLOG")     || G6V=1
+  case "$argv" in
+    *"-net none"*) ;;
+    *) echo "fence missing from argv: $argv" >> "$VLOG"; G6V=1 ;;
+  esac
+  case "$argv" in
+    *overlay-*) ;;
+    *) echo "no disposable overlay in argv: $argv" >> "$VLOG"; G6V=1 ;;
+  esac
+  # dry-run leaves no overlay behind
+  ls /var/lib/visor-vm/profiles/g6vmtest/overlay-*.qcow2 >/dev/null 2>&1     && { echo "overlay leaked from dry-run" >> "$VLOG"; G6V=1; }
+  if [ "$G6V" = 0 ]; then
+    mark "g6.vm ok"
+  else
+    mark "g6.vm fail"; FAIL=1
+    cat "$VLOG" > /dev/console 2>&1 || true
+  fi
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \
