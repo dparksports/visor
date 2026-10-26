@@ -165,8 +165,10 @@ jobs:
           echo "=== serial log tail ==="; tail -40 build-g2-serial.log
           # desktop evidence: unpack the grim screenshot from the serial
           # stream (marker-fenced base64 from inside the guest)
-          if grep -aq '^g2.shot.begin$' build-g2-serial.log; then
-            sed -n '/^g2.shot.begin$/,/^g2.shot.end$/p' build-g2-serial.log               | sed '1d;$d' | base64 -d > g2-desktop.png
+          # the guest console emits CRLF (ONLCR) — strip CR before fencing
+          python3 -c "import sys;open('serial-nocr.log','wb').write(open('build-g2-serial.log','rb').read().replace(b'\r\n', b'\n'))"
+          if grep -aq '^g2.shot.begin$' serial-nocr.log; then
+            sed -n '/^g2.shot.begin$/,/^g2.shot.end$/p' serial-nocr.log               | sed '1d;$d' | base64 -d > g2-desktop.png
             file g2-desktop.png || true
           else
             echo "no screenshot block in serial log"

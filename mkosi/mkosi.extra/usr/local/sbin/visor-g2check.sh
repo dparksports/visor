@@ -88,7 +88,8 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
     mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
     labwc >/tmp/labwc.log 2>&1 & echo $! > /tmp/labwc.pid
   ' visor
-  sleep 6   # let the autostart chain come up
+  sleep 10   # let the autostart chain come up AND map (tcg is slow; the
+             # module's first python call delays waybar's first render)
   if kill -0 "$(cat /tmp/labwc.pid 2>/dev/null)" 2>/dev/null; then
     mark "g2.compositor ok"
   else
@@ -107,6 +108,7 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   else
     mark "g2.waybar fail"; FAIL=1
   fi
+  tail -5 /home/visor/.local/state/visor/waybar.log > /dev/console 2>&1 || true
   # desktop evidence: what the session actually shows, as a PNG — grim over
   # the compositor socket, marker-fenced base64 for CI to unpack (soft
   # this round: graduates to FAIL-gating once proven across runners)
