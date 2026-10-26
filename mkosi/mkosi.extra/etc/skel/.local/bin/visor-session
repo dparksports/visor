@@ -10,6 +10,11 @@
 # went by boot-order luck). /run/user/$UID is logind's, and may not exist
 # yet or at all; the session therefore uses its own directory under $HOME.
 mkdir -p "$HOME/.local/state/visor"
+# the session owns its environment (same rule as XDG below): pam_env
+# proved unreliable on the autologin path, so LANG is set here — the
+# desktop is UTF-8 and C.UTF-8 ships in glibc (no locale-gen needed)
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
 XDG_RUNTIME_DIR="$HOME/.local/run"
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
