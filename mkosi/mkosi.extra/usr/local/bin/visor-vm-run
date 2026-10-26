@@ -1,0 +1,71 @@
+#!/bin/sh
+# visor-vm-run — the fenced Windows VM runner, v0 (Iteration 7).
+#
+# The VM-as-effector wrapper (BROKER-SEAM): every run rides a DISPOSABLE
+# overlay over the profile's base disk — discard overlay = reject,
+# commit = approve — behind the structural egress fence (-net none on
+# top of the live forward-drop ruleset). Discard is the default: unless
+# --commit names an output path, the overlay is deleted when the VM
+# exits and the base is never touched.
+#
+#   visor-vm-run --profile NAME [--app EXE] [--file SHARED] [--commit OUT]
+#                [--dry-run]
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+VMROOT=/var/lib/visor-vm
+PROFILES=$VMROOT/profiles
+
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; return 1; }
+
+PROFILE=""; APP=""; FILE=""; COMMIT=""; DRYRUN=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --profile) PROFILE=$2; shift 2 ;;
+    --app)     APP=$2; shift 2 ;;
+    --file)    FILE=$2; shift 2 ;;
+    --commit)  COMMIT=$2; shift 2 ;;
+    --dry-run) DRYRUN=1; shift ;;
+    *) usage; exit 1 ;;
+  esac
+done
+[ -n "$PROFILE" ] || { usage; exit 1; }
+case "$PROFILE" in ''|*[!A-Za-z0-9-]*) usage; exit 1 ;; esac
+DIR=$PROFILES/$PROFILE
+[ -f "$DIR/manifest.json" ] || { echo "no such profile: $PROFILE" >&2; exit 2; }
+
+BASE=$DIR/base.qcow2
+OVERLAY=$DIR/overlay-$$.qcow2
+if qemu-img info "$BASE" >/dev/null 2>&1; then
+  qemu-img create -f qcow2 -b "$BASE" -F qcow2 "$OVERLAY" >/dev/null || exit 2
+  DRIVE="file=$OVERLAY,format=qcow2"
+else
+  # no base disk staged yet (structure-only profile): a scratch disk
+  qemu-img create -f qcow2 "$OVERLAY" 32G >/dev/null || exit 2
+  DRIVE="file=$OVERLAY,format=qcow2"
+fi
+
+CDROM=""
+[ -f "$DIR/autounattend.iso" ] && CDROM="-cdrom $DIR/autounattend.iso"
+
+# the fence is structural: no network device exists for the guest at all
+set -- qemu-system-x86_64 -machine q35 -m 4096 -smp 2 \
+  -drive "$DRIVE" $CDROM \
+  -display sdl -vga virtio -usb -device usb-tablet \
+  -net none
+
+if [ "$DRYRUN" = 1 ]; then
+  echo "$@"
+  rm -f "$OVERLAY"
+  exit 0
+fi
+
+"$@"
+rc=$?
+if [ -n "$COMMIT" ]; then
+  mv "$OVERLAY" "$COMMIT" || exit 2
+  echo "committed: $COMMIT"
+else
+  rm -f "$OVERLAY"
+  echo "overlay discarded (base untouched); rc=$rc"
+fi
+exit $rc

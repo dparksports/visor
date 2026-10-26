@@ -1,0 +1,89 @@
+#!/bin/sh
+# visor-vm-wizard — BYO-ISO Windows provisioning wizard, v0 (Iteration 7).
+#
+# Windows is bring-your-own-license by design (docs/WINDOWS-VM.md): this
+# wizard stages a profile — an autounattend answer file from the visor
+# template (license keys are YOURS to fill; nothing is stored by visor),
+# a manifest, and (when an ISO is supplied) the base disk reference.
+# visor-vm-run then executes the profile on a DISPOSABLE overlay behind
+# the structural egress fence (-net none).
+#
+#   visor-vm-wizard                       interactive (foot window)
+#   visor-vm-wizard --make NAME [ISO]     stage a profile non-interactively
+#   visor-vm-wizard --make-test-profile   deterministic profile (gates)
+#   visor-vm-wizard --list                staged profiles
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+VMROOT=/var/lib/visor-vm
+PROFILES=$VMROOT/profiles
+
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; return 1; }
+
+stage_profile() {  # stage_profile NAME ISO(or-empty)
+  name=$1; iso=$2
+  case "$name" in ''|*[!A-Za-z0-9-]*) echo "bad profile name" >&2; return 2 ;; esac
+  dir=$PROFILES/$name
+  mkdir -p "$dir/autounattend"
+  cat > "$dir/autounattend/autounattend.xml" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<!-- visorOS autounattend template — fill your OWN license values.
+     BYO license is the product shape: visor stores nothing. -->
+<unattend xmlns="urn:schemas-microsoft-com:unattend">
+  <settings pass="windowsPE">
+    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64"
+               publicKeyToken="31bf3856ad364e35" language="neutral"
+               xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+      <UserData>
+        <AcceptEula>true</AcceptEula>
+      </UserData>
+      <DiskConfiguration>
+        <Disk wcm:action="add">
+          <DiskID>0</DiskID>
+          <WillWipeDisk>false</WillWipeDisk>
+          <ModifyPartitions wcm:action="add">
+            <ModifyPartition wcm:action="add">
+              <Order>1</Order>
+              <Format>NTFS</Format>
+            </ModifyPartition>
+          </ModifyPartitions>
+        </Disk>
+      </DiskConfiguration>
+    </component>
+  </settings>
+</unattend>
+XML
+  printf '{"name": "%s", "iso": "%s", "created": "%s", "overlay": "disposable"}\n' \
+    "$name" "${iso:-BYO}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$dir/manifest.json"
+  # ISO burn when the tool is present; the staged structure is the contract
+  if [ -n "$iso" ] && [ -x /usr/bin/genisoimage ] && [ -f "$iso" ]; then
+    genisoimage -quiet -o "$dir/autounattend.iso" -V VISOR_ANSWER \
+      -joliet -r "$dir/autounattend" 2>/dev/null || true
+  fi
+  echo "staged $dir"
+}
+
+case "${1:-}" in
+  --make)
+    [ $# -eq 2 ] || [ $# -eq 3 ] || { usage; exit 1; }
+    stage_profile "$2" "${3:-}"
+    ;;
+  --make-test-profile)
+    stage_profile g6vmtest ""
+    ;;
+  --list)
+    ls -1 "$PROFILES" 2>/dev/null || echo "(no profiles staged)"
+    ;;
+  -h|--help) usage; exit 1 ;;
+  '')
+    # interactive v0: guided staging
+    echo "=== visorOS Windows VM wizard (v0) ==="
+    printf 'profile name: '
+    IFS= read -r name || exit 0
+    printf 'windows ISO path (enter to stage structure only): '
+    IFS= read -r iso || exit 0
+    [ -n "${name:-}" ] || { echo "a profile needs a name" >&2; exit 1; }
+    stage_profile "$name" "${iso:-}"
+    echo "run it fenced:  visor-vm-run --profile $name"
+    ;;
+  *) usage; exit 1 ;;
+esac
