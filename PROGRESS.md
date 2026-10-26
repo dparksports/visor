@@ -833,3 +833,26 @@ Technique recorded: the image has no network and no apt ON PURPOSE, so
 patching it means pool .deb → python ar/xz extraction → serial-console
 base64 → init=/bin/sh graft. The same path works for any single-binary
 rescue.
+
+### Day 7 (cont.) — the author's first keystrokes: keybinds were ALL dead
+
+Author report: none of the Win-combos did anything. Two layers, both
+real:
+
+1. **The bindings launched terminal UIs without a terminal** — Day-0
+   wiring bound `visor-agent-panel` bare, not `foot visor-agent-panel`;
+   labwc exec'd the panel invisibly (stdout to nowhere). Every agent
+   surface binding since inherited the bug. CI never noticed because
+   nothing tests keybinds — the desktop had simply never been lived
+   on. Proven by monitor-injecting a perfect `sendkey meta_l-k` into
+   the guest: nothing opened. Fixed in repo and rig image: all six
+   tools foot-wrapped (340ec82); re-verified the same way — the panel
+   window opened with live data. Rig rc.xml patched via the
+   init=/bin/sh graft.
+2. **Windows hosts eat the Win key** — Win+K is the host's own "Cast"
+   shortcut; the guest never sees Super combos until QEMU grabs the
+   keyboard (Ctrl+Alt+G in the window; same to release). Documented in
+   TEST-DRIVE.md.
+
+Open: the waybar Start button module doesn't render (config/module
+nit); the memory module spams "argument not found" into waybar.log.
