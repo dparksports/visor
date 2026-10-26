@@ -19,7 +19,7 @@
   },
 
   "custom-start": {
-    "format": "◧ Start",
+    "format": "Start",
     "tooltip": false,
     "on-click": "wofi --show drun"
   },
@@ -43,8 +43,7 @@
   "cpu": { "format": "⚙ {usage}%", "interval": 5 },
 
   "memory": {
-    "format": "▦ {percent}%",
-    "interval": 5,
+    "format": "mem {percent}%",
     "_comment": "the idle budget is the product; this number stays on the bar"
   },
 

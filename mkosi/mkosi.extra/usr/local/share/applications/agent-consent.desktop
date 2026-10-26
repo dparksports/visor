@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Consent
+Comment=What each assistant was allowed to do
+Exec=foot visor-consent
+Icon=utilities-terminal
+Categories=System;Utility;
+Terminal=false

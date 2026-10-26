@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Store
+Comment=Installed assistant skills
+Exec=foot visor-store
+Icon=utilities-terminal
+Categories=System;Utility;
+Terminal=false

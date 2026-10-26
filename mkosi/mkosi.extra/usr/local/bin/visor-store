@@ -76,7 +76,7 @@ while :; do
   echo "--- installed (content-addressed registry) ---"
   list_artifacts
   echo ""
-  echo "install PKG.json (governed run; sudo lever as desktop user) | q=quit"
+  echo "  installs are governed runs (sudo lever as desktop user)   [q] close"
   printf '> '
   IFS= read -r line || exit 0
   set -- $line

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Timeline
+Comment=The assistants' activity log as a story
+Exec=foot visor-timeline
+Icon=utilities-terminal
+Categories=System;Utility;
+Terminal=false

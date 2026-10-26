@@ -1,0 +1,50 @@
+#!/bin/sh
+# visor-welcome — the one-time first-run card (plain words, no jargon).
+# Shown once per user by labwc autostart; the marker lands when this
+# window closes. Read-only: it explains, it never asks anything.
+set -u
+MARKER="$HOME/.local/state/visor/welcome-seen"
+[ -f "$MARKER" ] && exit 0
+mkdir -p "$(dirname "$MARKER")"
+
+cat <<'WELCOME'
+                Welcome to visorOS
+
+  This machine has AI assistants. They are helpful, and they are
+  CAGED: none of them can run a command, read a file, or touch the
+  internet without a recorded decision.
+
+  THE ONE THING TO KNOW:
+
+  When an assistant needs your permission, the taskbar shows
+  "Agents: N awaiting you" in amber. Click it (or press Win+K).
+  You'll see exactly what it wants to do. Press the item's number,
+  then y to allow or n to deny. That's the whole ritual.
+
+  Where things live (also in the Start menu, bottom-left):
+
+    Agent Approvals ... the permission queue (the amber thing)
+    Agent Hub ........ dashboard: what assistants ran, what they
+                       were allowed, and a stop button
+    Agent Timeline ... everything they did, as a story you can
+                       scroll - green = allowed, red = blocked
+    Agent Consent .... what each assistant was allowed, in plain
+                       words
+    Agent Store ...... installed assistant skills
+    Windows Setup .... a sealed Windows machine (your license,
+                       nothing gets out of it)
+
+  Two more facts, honestly:
+
+  - The internet is OFF by default, for everyone. Web pages will
+    not load until an owner grants access. That is the product,
+    not a bug.
+  - Everything you decide is written to a tamper-evident log.
+    The Timeline is that log.
+
+  Press q to close. You will not see this card again.
+WELCOME
+
+# consume one keypress, then mark seen
+IFS= read -r _ </dev/tty
+: > "$MARKER"

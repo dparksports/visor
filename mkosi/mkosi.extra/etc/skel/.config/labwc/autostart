@@ -6,3 +6,4 @@ python3 "$HOME/.config/visor/waybar-style.py" "$HOME/.config/visor/tokens.json" 
 mkdir -p "$HOME/.local/state/visor"
 swaybg -c '#1e1e1e' &
 waybar >> "$HOME/.local/state/visor/waybar.log" 2>&1 &
+foot visor-welcome &

@@ -567,6 +567,15 @@ SASSERT
   fi
 fi
 
+# ---- G6: discoverability — a human must be able to find everything ----
+# Start-menu entries for every surface, the first-run welcome card, and
+# the launcher itself: no keycombo is load-bearing for a new user.
+if [ -x /usr/local/bin/visor-welcome ] && [ -x /usr/bin/wofi ]    && ls /usr/local/share/applications/agent-*.desktop >/dev/null 2>&1    && [ "$(ls /usr/local/share/applications/*.desktop 2>/dev/null | wc -l)" -ge 6 ]; then
+  mark "g6.discover ok"
+else
+  mark "g6.discover fail"; FAIL=1
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \

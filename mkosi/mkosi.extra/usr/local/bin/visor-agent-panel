@@ -1,29 +1,22 @@
-#!/bin/sh
-# visorOS agent panel v1 (plan Day 3) — review cards with journaled
-# approve/reject. Win+K opens this in a foot window (labwc rc.xml W-k).
+#!/bin/bash
+# visorOS Agent Approvals (panel v2) — the permission queue, no typing.
+# Open it from the Start menu ("Agent Approvals"), the amber taskbar
+# chip, or Win+K.
 #
-# One action path: every decision goes through `harness approvals decide`,
-# which writes the decision into the ask file and appends a decision.human
-# record to the system journal (upstream console surface — the panel never
-# writes broker state itself). Cards are a projection: pending asks render
-# amber (ask_amber), approvals green (admit_green), rejections red
-# (deny_red) — the tokens.json card language, ANSI-mapped.
+# Cards are numbered; press a number to point at a card, then y to
+# ALLOW it or n to DENY it. Every decision goes through
+# `harness approvals decide` — the ask file is updated and a
+# decision.human record lands in the system journal. The panel never
+# writes broker state itself; as the desktop user the write rides the
+# narrow sudoers lever.
 #
-#   (no args)   interactive panel
-#   --status    data-path check (gates): the console must be invocable AND
-#               clean — exit 0 only when both listings exit 0 Traceback-free
-#   --decide N --approve | --reject   decide pending card N (gate path)
+#   (no args)   interactive
+#   --status    data-path check (gates)
+#   --decide N --approve | --reject   decide card N (gate path)
 # Exit codes: 0 ok, 1 usage, 2 failure.
-#
-# harness_cli is invoked through FUNCTIONS, never string vars: `"$H"` as a
-# quoted var is one giant command name (127) — v0 shipped that and its gate
-# marker passed vacuously. Python blocks take DATA as a file argument, the
-# program as the heredoc — `python3 - <<EOF` eats stdin, so piped JSON
-# would never arrive.
 set -u
 BROKER=/var/lib/visor
 
-# absolute path to self — the sudo lever re-invokes exactly this script
 case "$0" in
   */*) SELF=$(readlink -f "$0") ;;
   *)   SELF=$(command -v "$0") ;;
@@ -34,8 +27,6 @@ hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; 
 
 usage() { echo "usage: visor-agent-panel [--status | --decide N --approve|--reject]" >&2; return 1; }
 
-# Print the ask file of pending card N (cards are pending asks in file
-# order — the same numbering the interactive view shows).
 pick_card() {
   t=$(mktemp) || return 1
   hcj approvals list > "$t" 2>/dev/null || { rm -f "$t"; return 1; }
@@ -57,12 +48,6 @@ PYEOF
   return $rc
 }
 
-# decide N approve|reject — the single action path. Prints the harness
-# result; returns 1 on usage, 2 on failure (the CLI wrapper exits with it,
-# the interactive loop just shows the message and carries on). As the
-# desktop user the write goes through the narrow sudoers lever — the only
-# elevation this panel knows; as root (gates, operator console) it runs
-# directly.
 decide() {
   n=$1; action=$2
   case "$n" in ''|*[!0-9]*) usage; return 1 ;; esac
@@ -78,8 +63,8 @@ decide() {
   file=$(pick_card "$n") || return 1
   if out=$(hcj approvals decide "$file" "$flag" 2>&1); then
     case "$flag" in
-      --approve) printf '\033[32mapproved\033[0m %s\n' "$out" ;;
-      --reject)  printf '\033[31mrejected\033[0m %s\n' "$out" ;;
+      --approve) printf '\033[32mallowed\033[0m card %s\n' "$n" ;;
+      --reject)  printf '\033[31mdenied\033[0m card %s\n' "$n" ;;
     esac
   else
     printf '%s\n' "$out" >&2
@@ -89,20 +74,14 @@ decide() {
 
 case "${1:-}" in
   --status)
-    # the console must actually run: a 127 (or any nonzero) is a broken
-    # data path, not an "empty but legal" state. Only then is output text
-    # inspected — Traceback means the console itself broke.
-    # Ledger-free queries only (approvals list, metrics): run list opens
-    # the system journal O_RDWR (operator-is-root posture upstream), which
-    # the desktop user must not need for reading.
     out1=$(hc approvals list 2>&1); rc1=$?
     out2=$(hc metrics 2>&1); rc2=$?
     [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || exit 1
-    case "$out1$out2" in *Traceback*) exit 1;; esac
+    case "$out1$out2" in *Traceback*) exit 1 ;; esac
     exit 0
     ;;
   --decide)
-    [ $# -eq 3 ] || { usage; exit 1; }
+    [ $# -eq 3 ] || { usage; return 1; }
     decide "$2" "$3"
     exit $?
     ;;
@@ -111,23 +90,24 @@ case "${1:-}" in
   *) usage; exit 1 ;;
 esac
 
-# ---- interactive panel ----------------------------------------------------
-render() {
+# ---- interactive: point at a card, then allow/deny ------------------------
+render() {  # render [selected-card-number]
+  sel=${1:-0}
   clear
-  echo "=== visorOS agent panel (v1 — review cards) ===  $(date)"
-  echo "--- review cards (pending) ---"
+  echo "=== Agent Approvals ===  $(date)"
+  echo ""
   t=$(mktemp) || return 1
   if hcj approvals list > "$t" 2>/dev/null; then
-    python3 - "$BROKER" "$t" <<'PYEOF'
+    python3 - "$t" "$sel" <<'PYEOF'
 import json, os, sys
-root, data_file = sys.argv[1], sys.argv[2]
-data = json.load(open(data_file))
+sel = int(sys.argv[2])
+data = json.load(open(sys.argv[1]))
 approvals = data.get("approvals", [])
 pending = [a for a in approvals if not a.get("decided")]
 for n, a in enumerate(pending, 1):
     detail = a.get("kind") or "?"
-    try:  # display only: the ask file is the queue's contract artifact
-        with open(os.path.join(root, "runs", "approvals", a["file"])) as f:
+    try:
+        with open(os.path.join("/var/lib/visor/runs/approvals", a["file"])) as f:
             intent = (json.load(f).get("intent") or {})
         arg = (intent.get("argv") or intent.get("path")
                or intent.get("url") or intent.get("skill_name") or "")
@@ -136,66 +116,48 @@ for n, a in enumerate(pending, 1):
         detail = f"{intent.get('kind', detail)}  {arg}".rstrip()
     except (OSError, ValueError):
         pass
-    print(f"  \033[33m[{n}] {detail}\033[0m")
-    print(f"      run={a['run_id']}  intent={a.get('intent_id')}")
-    print(f"      reason: {a.get('reason')}")
+    mark = "\033[7m" if n == sel else ""   # reverse-video the pointed card
+    off = "\033[0m"
+    print(f" {mark} {n}. {detail} {off}")
+    print(f"      {a.get('reason','')}")
 if not pending:
-    print("  (no pending approvals)")
-for a in [a for a in approvals if a.get("decided")][-3:]:
-    color, word = ("\033[32m", "approved ") if a.get("approved") \
-        else ("\033[31m", "rejected ")
+    print("  Nothing needs you. The assistants are idle or busy")
+    print("  with things they were already allowed to do.")
+done = [a for a in approvals if a.get("decided")][-3:]
+for a in done:
+    color, word = ("\033[32m", "allowed ") if a.get("approved") \
+        else ("\033[31m", "denied  ")
     print(f"  {color}{word}{a['file']}\033[0m")
 PYEOF
   else
     echo "  (approvals unreadable)"
   fi
   rm -f "$t"
-  echo "--- runs ---"
-  # Ledger-free runs view: sched.completed records from the system journal
-  # via `journal tail` (plain read). `run list` opens the journal O_RDWR —
-  # an operator-is-root posture the desktop user must not depend on.
-  t=$(mktemp) || return 1
-  if hcj journal tail -n 60 > "$t" 2>/dev/null; then
-    python3 - "$t" <<'PYEOF'
-import json, sys
-try:
-    recs = json.load(open(sys.argv[1]))["records"]
-except (KeyError, ValueError):
-    print("  (journal unreadable)"); raise SystemExit
-runs = [r["payload"] for r in recs
-        if r["type"] == "sched.completed"][-5:]
-for p in runs:
-    answer = str(p.get("answer", ""))[:52]
-    print(f"  {p.get('run_id')}  {answer}")
-if not runs:
-    print("  (no runs yet)")
-PYEOF
-  else
-    echo "  (no runs yet)"
-  fi
-  rm -f "$t"
-  echo "--- journal tail ---"
-  hc journal tail -n 4 2>/dev/null || echo "(no journal yet)"
   echo ""
-  echo "approve N | reject N | q=quit | Enter=refresh"
+  echo "─ pressing a number points at a card ─────────────────"
+  echo "  [1-9] point   [y] ALLOW   [n] DENY   [r] refresh   [q] close"
 }
 
+sel=0
 while :; do
-  render
-  printf '> '
-  IFS= read -r line || exit 0   # foot window closed — clean exit
-  set -- $line
-  case "${1:-}" in
-    approve|reject)
-      # set -u: a bare verb has no $2 — show usage instead of dying
-      if [ -n "${2:-}" ]; then
-        decide "$2" "$1"
-      else
-        echo "usage: $1 N"
+  render "$sel"
+  IFS= read -rsn1 key
+  case $key in
+    [1-9]) sel=$key ;;
+    y|Y)
+      if [ "$sel" -gt 0 ]; then decide "$sel" approve; sel=0
+        echo "(press any key)"; IFS= read -rsn1 _
       fi
       ;;
-    q|quit) exit 0 ;;
-    '') ;;
-    *) echo "unknown command: $1" ;;
+    n|N)
+      if [ "$sel" -gt 0 ]; then decide "$sel" reject; sel=0
+        echo "(press any key)"; IFS= read -rsn1 _
+      fi
+      ;;
+    r|R) : ;;
+    q|Q) clear; exit 0 ;;
+    $'\e') clear; exit 0 ;;
+    '') : ;;
+    *) : ;;
   esac
 done

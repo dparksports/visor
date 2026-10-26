@@ -160,7 +160,7 @@ draw() {
     echo "  (no completed runs yet — the axis fills as agents work)"
   fi
   echo ""
-  echo "u N = fork-from-N view (render only) | n RUN = switch | q=quit | Enter=redraw"
+  echo "  [n] switch run   [u] show what a rewind would re-run   [r] refresh   [q] close"
 }
 
 while :; do

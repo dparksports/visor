@@ -62,9 +62,15 @@ inside it (click inside the window first so it captures them).
 
 ## The tour — things to try (5 minutes)
 
-Inside the visorOS window, use the **Windows key** (⊞) together with a
-letter — **after grabbing the keyboard**: click inside the window, then
-press **Ctrl+Alt+G**. On Windows PCs the host eats ⊞-combos for its own
+**You don't need to memorize anything.** The first time the desktop
+appears, a welcome card explains the one thing that matters: when the
+taskbar shows **"Agents: N awaiting you" in amber, click it** — then
+press the item's number and `y` to allow or `n` to deny. Everything
+also lives in the **Start menu** (bottom-left).
+
+Keyboard people: the shortcuts are **Windows key** (⊞) + a letter,
+**after grabbing the keyboard** — click inside the window, then press
+**Ctrl+Alt+G**. On Windows PCs the host eats ⊞-combos for its own
 shortcuts (⊞+K is "Cast"), so the guest never sees them until you grab.
 Ctrl+Alt+G again releases the keyboard when you want your PC back:
 

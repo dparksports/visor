@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # visorOS Agent Hub v0 (plan Day 4) — status, grants, and the kill lever,
 # as projections of the broker's own records (BROKER-SEAM surface map).
 # Win+H opens this in a foot window (labwc rc.xml binds W-h).
@@ -159,26 +159,43 @@ PYEOF
   echo "--- live agent processes ---"
   pids=$(agent_pids)
   if [ -n "$pids" ]; then
-    ps -o pid=,args= -p "$(echo "$pids" | tr '\n' ',' | sed 's/,$//')" 2>/dev/null \
-      | sed 's/^/  /' || echo "$pids" | sed 's/^/  pid /'
+    echo "$pids" | while read -r p; do
+      what=$(ps -o args= -p "$p" 2>/dev/null | cut -c1-70)
+      echo "  ${what:-agent process}  (pid $p)"
+    done | cat -n | sed 's/^ *//'
   else
-    echo "  (none — the broker idles)"
+    echo "  (none - no assistant is running right now)"
   fi
   echo ""
-  echo "kill PID | refresh=Enter | q=quit"
+  echo "  [1-9] point at a process   [x] STOP it (asks first)   [r] refresh   [q] close"
 }
 
+kill_selected() {
+  sel=$1
+  pid=$(echo "$(agent_pids)" | sed -n "${sel}p")
+  [ -n "$pid" ] || { echo "no process $sel"; return 1; }
+  echo ""
+  echo "Stop this assistant now? Its finished work stays on the record."
+  printf "press y to stop, any other key cancels: "
+  IFS= read -rsn1 ans
+  case $ans in
+    y|Y) do_kill "$pid" ;;
+    *) echo " cancelled" ;;
+  esac
+}
+
+sel=0
 while :; do
   render
-  printf '> '
-  IFS= read -r line || exit 0   # foot window closed — clean exit
-  set -- $line
-  case "${1:-}" in
-    kill)
-      if [ -n "${2:-}" ]; then do_kill "$2"; else echo "usage: kill PID"; fi
+  IFS= read -rsn1 key || exit 0   # foot window closed - clean exit
+  case $key in
+    [1-9]) sel=$key ;;
+    x|X)
+      [ "$sel" -gt 0 ] && kill_selected "$sel"
+      echo "(press any key)"; IFS= read -rsn1 _
       ;;
-    q|quit) exit 0 ;;
-    '') ;;
-    *) echo "unknown command: $1" ;;
+    r|R) : ;;
+    q|Q) clear; exit 0 ;;
+    '') : ;;
   esac
 done

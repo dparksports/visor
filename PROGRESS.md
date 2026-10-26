@@ -892,3 +892,32 @@ for any PAM-honoring path).
 Also noted: a graft VM that survives monitor `quit` must be killed by
 name/PID before any relaunch — WHPX allows exactly one accelerator
 instance; two live-session launches died to the conflict this round.
+
+## Day 7 (cont. 4) — the discoverability iteration (approved by the author)
+
+The author's UX verdict: six keycombos opening six terminals with typed
+commands is operator UX, not human UX. Layer 1+2 shipped:
+
+- **Start-menu entries** for all six surfaces (human names: "Agent
+  Approvals", "Agent Hub", ...). No combo is load-bearing anymore.
+- **First-run welcome card** (foot, once per user, marker in state):
+  plain words — the amber taskbar chip is the one thing to know.
+- **Approvals v2**: point-and-allow — press a number to point at a card
+  (reverse-video highlight), y to ALLOW, n to DENY; a visible key legend
+  on every screen; no shell prompt. Machine paths (--status/--decide)
+  unchanged and rehearsed.
+- **Hub kill**: live processes numbered; x + y-confirmation ("its
+  finished work stays on the record").
+- **Legends** on timeline/consent/store; **waybar fixes**: Start's
+  missing glyph (U+25E7 not in Inter) dropped, memory's bogus
+  `interval` key removed (the "argument not found" spam).
+- `g6.discover ok` rides test boots (entries + welcome + launcher).
+- TEST-DRIVE.md leads with "click the amber chip" instead of the combo
+  table.
+
+Find while grafting: an aborted python edit leaves NOTHING written
+(assert-before-write saved us) but a SECOND edit landing the loop
+without the first edit's function = undefined call — caught by grep
+before it could ship. The escape-stripping layer also mangled `
+`
+literals twice; line-index patching is now the default for these.

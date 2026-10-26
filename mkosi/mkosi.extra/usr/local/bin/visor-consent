@@ -117,7 +117,7 @@ draw() {
     echo "  (no completed runs yet)"
   fi
   echo ""
-  echo "n RUN = switch | q=quit | Enter=redraw"
+  echo "  [n] switch run   [r] refresh   [q] close"
 }
 
 while :; do
