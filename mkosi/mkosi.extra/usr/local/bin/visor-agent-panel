@@ -23,10 +23,16 @@
 set -u
 BROKER=/var/lib/visor
 
+# absolute path to self — the sudo lever re-invokes exactly this script
+case "$0" in
+  */*) SELF=$(readlink -f "$0") ;;
+  *)   SELF=$(command -v "$0") ;;
+esac
+
 hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
 hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
 
-usage() { echo "usage: visor-agent-panel [--status | --decide N --approve|--reject]" >&2; exit 1; }
+usage() { echo "usage: visor-agent-panel [--status | --decide N --approve|--reject]" >&2; return 1; }
 
 # Print the ask file of pending card N (cards are pending asks in file
 # order — the same numbering the interactive view shows).
@@ -52,12 +58,24 @@ PYEOF
 }
 
 # decide N approve|reject — the single action path. Prints the harness
-# result; exits 1 on usage, 2 on failure.
+# result; returns 1 on usage, 2 on failure (the CLI wrapper exits with it,
+# the interactive loop just shows the message and carries on). As the
+# desktop user the write goes through the narrow sudoers lever — the only
+# elevation this panel knows; as root (gates, operator console) it runs
+# directly.
 decide() {
   n=$1; action=$2
-  case "$n" in ''|*[!0-9]*) usage ;; esac
-  case "$action" in approve|--approve) flag=--approve ;; reject|--reject) flag=--reject ;; *) usage ;; esac
-  file=$(pick_card "$n") || exit 1
+  case "$n" in ''|*[!0-9]*) usage; return 1 ;; esac
+  case "$action" in
+    approve|--approve) flag=--approve ;;
+    reject|--reject)   flag=--reject ;;
+    *) usage; return 1 ;;
+  esac
+  if [ "$(id -u)" != 0 ]; then
+    sudo -n "$SELF" --decide "$n" "$flag"
+    return
+  fi
+  file=$(pick_card "$n") || return 1
   if out=$(hcj approvals decide "$file" "$flag" 2>&1); then
     case "$flag" in
       --approve) printf '\033[32mapproved\033[0m %s\n' "$out" ;;
@@ -65,7 +83,7 @@ decide() {
     esac
   else
     printf '%s\n' "$out" >&2
-    exit 2
+    return 2
   fi
 }
 
@@ -81,13 +99,13 @@ case "${1:-}" in
     exit 0
     ;;
   --decide)
-    [ $# -eq 3 ] || usage
+    [ $# -eq 3 ] || { usage; exit 1; }
     decide "$2" "$3"
-    exit
+    exit $?
     ;;
-  -h|--help) usage ;;
+  -h|--help) usage; exit 1 ;;
   '') ;;
-  *) usage ;;
+  *) usage; exit 1 ;;
 esac
 
 # ---- interactive panel ----------------------------------------------------
@@ -143,7 +161,14 @@ while :; do
   IFS= read -r line || exit 0   # foot window closed — clean exit
   set -- $line
   case "${1:-}" in
-    approve|reject) decide "$2" "$1" ;;
+    approve|reject)
+      # set -u: a bare verb has no $2 — show usage instead of dying
+      if [ -n "${2:-}" ]; then
+        decide "$2" "$1"
+      else
+        echo "usage: $1 N"
+      fi
+      ;;
     q|quit) exit 0 ;;
     '') ;;
     *) echo "unknown command: $1" ;;

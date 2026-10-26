@@ -373,4 +373,40 @@ Serial log markers from the image boot: `g6.broker ok`, `g6.panel ok`
 verified, in-image. boot-leg-ubuntu, boot-leg-windows, appliance-image
 (G2+G3+G5+G4 chain) all success. Review cards v1 is closed.
 
+## Day 5 (cont.) — product-mode perms — the desktop user reads and decides
+
+The journal's open question ("StateDirectory group or a broker read API")
+is settled: **group**. The vendored server surface has no approvals/decide
+endpoint, and adding one is a fork of the frozen protocol (upstream
+proposal territory, not visor code). So:
+
+- **Read**: `visor-broker.service` gained `Group=visor` — systemd chowns
+  the StateDirectory to root:visor, so everything the broker writes is
+  group-readable and the desktop panel/hub views read the broker root with
+  no elevation. The broker now also orders `After=visor-firstboot.service`
+  (the visor group must exist before Group= can resolve — it didn't
+  before; the race just never mattered until now).
+- **Decide** (the write): one narrow sudoers lever,
+  `/etc/sudoers.d/visor-panel` — `visor ALL=(root) NOPASSWD:
+  /usr/local/bin/visor-agent-panel --decide *`. The panel re-invokes
+  itself under sudo for decisions when not root; arguments are validated
+  by the panel either way, and the decision still journals decision.human
+  through harnessOS. Everything else (reads) stays unprivileged. sudo
+  ships in the image already; firstboot enforces the 0440 sudoers mode
+  every boot (git packs 0644; sudo ignores world-readable sudoers).
+- `g6.perms ok` rides the image gate, proven AS user visor: `--status`
+  as the desktop user, then `--decide 1 --approve` as the desktop user,
+  then the decision.human record asserted and the chain verified.
+
+Host rehearsal: decide path + perms assertion PASS; interactive loop now
+survives bad input (`set -u` killed it on a bare `approve` — $2 unbound;
+usage is shown instead). Tradeoff recorded honestly: the desktop user can
+now WRITE broker state through exactly one validated lever, but cannot
+touch the journal except through that lever's journaled path; full
+desktop-compromise hardening (broker-owned decision socket) is an upstream
+protocol proposal, not a visor-side patch.
+
+Next: Agent Hub (plan Day 4) — status/grants/kill views over the journal.
+
+
 

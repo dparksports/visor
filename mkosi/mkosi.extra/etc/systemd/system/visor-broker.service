@@ -1,10 +1,16 @@
 [Unit]
 Description=visorOS agent broker (harnessOS watch over the frozen protocol)
-After=multi-user.target
+After=multi-user.target visor-firstboot.service
 Before=visor-g2check.service
 
 [Service]
 Type=simple
+# Group=visor: systemd chowns the state dir to root:visor, so everything
+# the broker writes is group-readable — the desktop user's panel/hub views
+# read the broker root without elevation. Decisions (writes) still go
+# through the narrow sudoers lever (see /etc/sudoers.d/visor-panel).
+# firstboot must run first: it creates the visor user/group this needs.
+Group=visor
 StateDirectory=visor
 WorkingDirectory=/var/lib/visor
 ExecStartPre=/bin/sh -c '[ -f config.json ] || printf "{}" > config.json; mkdir -p runs'

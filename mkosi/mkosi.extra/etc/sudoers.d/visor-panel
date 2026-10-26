@@ -1,0 +1,7 @@
+# visorOS review-card decision lever — the desktop user may raise exactly
+# one validated action through sudo: the panel's decide path (args are
+# validated by the panel; every decision journals decision.human via
+# harnessOS). Reading the broker root needs no sudo: the broker service
+# runs Group=visor, so its state is group-readable. Mode must be 0440 —
+# visor-firstboot.sh enforces that on every boot.
+visor ALL=(root) NOPASSWD: /usr/local/bin/visor-agent-panel --decide *

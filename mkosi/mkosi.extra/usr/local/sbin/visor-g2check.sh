@@ -215,6 +215,42 @@ PYEOF
   fi
 fi
 
+# ---- G6: product-mode perms — the desktop user reads AND decides ----
+# Read: broker state is root:visor group-readable (broker Group=visor).
+# Decide: the panel raises exactly `--decide *` through the sudoers lever;
+# harnessOS still journals decision.human. Both proven AS user visor.
+if [ -x /usr/local/bin/visor-agent-panel ]; then
+  G6P=0
+  su -s /bin/sh -c '/usr/local/bin/visor-agent-panel --status' visor \
+    >/dev/null 2>&1 || G6P=1
+  ADIR=/var/lib/visor/runs/approvals
+  mkdir -p "$ADIR"
+  rm -f "$ADIR"/g6perm.*.ask.json
+  cat > "$ADIR/g6perm.intent-p.ask.json" <<'EOF'
+{"run_id": "g6perm", "intent_id": "intent-p",
+ "intent": {"kind": "run_command", "argv": ["curl", "-s", "https://example.com"]},
+ "reason": "product-mode perms gate: desktop-user decision"}
+EOF
+  su -s /bin/sh -c '/usr/local/bin/visor-agent-panel --decide 1 --approve' visor \
+    >/dev/null 2>&1 || G6P=1
+  python3 - /var/lib/visor/runs/system.journal.jsonl <<'PYEOF' || G6P=1
+import json, sys
+recs = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+hits = [r for r in recs if r["type"] == "decision.human"
+        and r["payload"]["ask_file"] == "g6perm.intent-p.ask.json"
+        and r["payload"]["approved"] is True]
+assert hits, "desktop-user decision never journaled"
+PYEOF
+  p journal verify >/dev/null 2>&1 || G6P=1
+  if [ "$G6P" = 0 ]; then
+    mark "g6.perms ok"
+  else
+    mark "g6.perms fail"; FAIL=1
+    ls -la /var/lib/visor/runs/approvals > /dev/console 2>&1 || true
+    sudo -l -U visor > /dev/console 2>&1 || true
+  fi
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \
