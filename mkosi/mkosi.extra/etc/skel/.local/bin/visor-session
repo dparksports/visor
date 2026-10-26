@@ -3,7 +3,17 @@
 # bare shell. Started by ~/.profile on tty1 (exec): if labwc exits or
 # crashes, it is restarted after a beat; every death is logged so the
 # cause is findable in ~/.local/state/visor/session.log.
+#
+# The session owns its runtime dir: labwc (wlroots) refuses to start
+# without XDG_RUNTIME_DIR, and pam_systemd only sets it when the autologin
+# loses the race against logind startup (rig find — the desktop came and
+# went by boot-order luck). /run/user/$UID is logind's, and may not exist
+# yet or at all; the session therefore uses its own directory under $HOME.
 mkdir -p "$HOME/.local/state/visor"
+XDG_RUNTIME_DIR="$HOME/.local/run"
+mkdir -p "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+export XDG_RUNTIME_DIR
 LOG="$HOME/.local/state/visor/session.log"
 echo "[session] supervisor start $(date)" >> "$LOG"
 while :; do
