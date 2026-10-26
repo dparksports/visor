@@ -92,8 +92,11 @@ case "${1:-}" in
     # the console must actually run: a 127 (or any nonzero) is a broken
     # data path, not an "empty but legal" state. Only then is output text
     # inspected — Traceback means the console itself broke.
+    # Ledger-free queries only (approvals list, metrics): run list opens
+    # the system journal O_RDWR (operator-is-root posture upstream), which
+    # the desktop user must not need for reading.
     out1=$(hc approvals list 2>&1); rc1=$?
-    out2=$(hc run list 2>&1); rc2=$?
+    out2=$(hc metrics 2>&1); rc2=$?
     [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || exit 1
     case "$out1$out2" in *Traceback*) exit 1;; esac
     exit 0
@@ -148,7 +151,29 @@ PYEOF
   fi
   rm -f "$t"
   echo "--- runs ---"
-  hc run list 2>/dev/null || echo "(no runs yet)"
+  # Ledger-free runs view: sched.completed records from the system journal
+  # via `journal tail` (plain read). `run list` opens the journal O_RDWR —
+  # an operator-is-root posture the desktop user must not depend on.
+  t=$(mktemp) || return 1
+  if hcj journal tail -n 60 > "$t" 2>/dev/null; then
+    python3 - "$t" <<'PYEOF'
+import json, sys
+try:
+    recs = json.load(open(sys.argv[1]))["records"]
+except (KeyError, ValueError):
+    print("  (journal unreadable)"); raise SystemExit
+runs = [r["payload"] for r in recs
+        if r["type"] == "sched.completed"][-5:]
+for p in runs:
+    answer = str(p.get("answer", ""))[:52]
+    print(f"  {p.get('run_id')}  {answer}")
+if not runs:
+    print("  (no runs yet)")
+PYEOF
+  else
+    echo "  (no runs yet)"
+  fi
+  rm -f "$t"
   echo "--- journal tail ---"
   hc journal tail -n 4 2>/dev/null || echo "(no journal yet)"
   echo ""

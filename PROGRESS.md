@@ -406,6 +406,26 @@ touch the journal except through that lever's journaled path; full
 desktop-compromise hardening (broker-owned decision socket) is an upstream
 protocol proposal, not a visor-side patch.
 
+### Day 5 perms r2 — the read surface must be Ledger-free (run 40254447327 red)
+
+First CI round failed `g6.perms fail` → `VISOR G2 FAIL`. Evidence dump
+(added this round — r1 swallowed its own failures with `>/dev/null`):
+sudoers loaded, ask filed, but the desktop-user `--status` died. Root
+cause: `run list` (and any `_manager` command) opens the system journal
+`O_RDWR` (`Ledger._open_locked` — operator-is-root posture upstream; the
+console assumes it). A non-root reader gets EPERM on the root-owned
+journal. Not fixable visor-side without forking vendored code, and
+group-writable journals would let any compromised desktop process forge
+the audit trail — rejected.
+
+**The rule that comes out of this: the desktop-user read surface is the
+Ledger-free command set** — `approvals list`, `metrics`, `journal tail`,
+`journal verify` (plain file reads). Every `run list`/`journal query`
+style need is derived client-side from `journal tail` projections.
+Writes stay exactly where they were: the sudo levers (root), whose paths
+journal through harnessOS. Panel `--status` and the runs view now obey
+this; the Agent Hub (next) is built on it from the start.
+
 Next: Agent Hub (plan Day 4) — status/grants/kill views over the journal.
 
 
