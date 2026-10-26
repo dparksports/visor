@@ -876,3 +876,19 @@ That's the next session's first item.
 Also: a graft VM that ignores monitor `quit` (the hold-open flake,
 other side) blocked the relaunch via a second WHPX partition — kill
 -all-qemu before any relaunch is now reflex.
+
+### Day 7 (cont. 3) — author-driven finds: the wizard opened with a locale warning
+
+Win+V worked (wizard live, prompting for profile name) but foot printed
+"warning: 'C' is not a UTF-8 locale" on every launch. First fix
+attempted via /etc/environment + pam_env (b4cbe09) — did NOT take on
+the autologin path (pam_env evidently not consulted there). Second fix,
+by the now-standard rule: **the session owns its environment** — the
+supervisor exports LANG/LC_ALL=C.UTF-8 (session r4, 8af12e7). Grafted
+to skel+home in the rig image; injected Win+V renders the wizard clean:
+title + prompt, no warning. /etc/environment stays (harmless, correct
+for any PAM-honoring path).
+
+Also noted: a graft VM that survives monitor `quit` must be killed by
+name/PID before any relaunch — WHPX allows exactly one accelerator
+instance; two live-session launches died to the conflict this round.
