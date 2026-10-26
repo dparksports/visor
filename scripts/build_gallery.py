@@ -25,11 +25,9 @@ def main() -> int:
         except Exception as e:
             rows.append((name, f"unparsable: {e}"))
             continue
-        if "uptime_s" in m:
-            rows.append((name, f"uptime {m.get('uptime_s')}s, "
-                          f"accel {m.get('accel', '?')}, "
-                          f"in-use {round((m.get('mem_total_kb', 0) - m.get('mem_available_kb', 0)) / 1024, 1)} MiB"))
-        elif "flag_after_update" in m:
+        # specific shapes first: gate metrics that carry uptime_s but not
+        # boot-leg fields must not fall into the generic boot-leg row
+        if "flag_after_update" in m:
             rows.append((name, f"A/B cycle: update→{m['flag_after_update']}, "
                           f"rollback→{m['flag_after_rollback']}"))
         elif "three_beats" in m:
@@ -40,6 +38,10 @@ def main() -> int:
             rows.append((name, f"vm_boot {m['vm_boot']}, "
                           f"no_egress {m['no_egress']}, "
                           f"outer uptime {m.get('uptime_s')}s"))
+        elif "uptime_s" in m:
+            rows.append((name, f"uptime {m.get('uptime_s')}s, "
+                          f"accel {m.get('accel', '?')}, "
+                          f"in-use {round((m.get('mem_total_kb', 0) - m.get('mem_available_kb', 0)) / 1024, 1)} MiB"))
         else:
             rows.append((name, json.dumps(m)[:120]))
 
