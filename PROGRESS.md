@@ -469,7 +469,24 @@ boots share the image's persisted broker state, and the previous boot's
 approved decision let the resubmitted run finish without ever parking.
 Every gate block must reset its own state first: `rm -rf runs/g6loop` +
 its ask file before submit. Same reason g6.review/g6.perms rm their asks
-— now applied to the loop too.
+— now applied to the loop too. Witnessed green across every gate boot in
+run `40258712952` (`g6.hub ok` + `g6.loop ok` in the first boot AND the
+G5-gate boot). Agent Hub + live consent loop: closed.
+
+## Day 5 (cont. 3) — Timeline v0 — the journal as a scrub axis
+
+`visor-timeline` (Win+T): a run's journal rendered in seq order with the
+cut points marked (`run.resumed ── cut recovered, replay from seq N`),
+asks amber, human approvals green, denials red. `u N` renders the
+fork-from-N view — what a `run.fork` would replay, at-least-once noted —
+RENDER ONLY (executing a fork is a broker-side intent; the desktop never
+executes). `--render RUN` is the one-shot machine path. Ledger-free
+reads (`journal tail`), data via file argv (the `python3 - <<EOF` stdin
+trap bit me once more mid-build — caught in host rehearsal before push).
+`g6.timeline ok` rides test boots, greping the g6loop timeline for both
+the cut point and the human approval.
+
+Next: gallery commit-back, then the daily-driver prep.
 
 Next: Timeline/undo projection (plan Day 5), then gallery commit-back.
 

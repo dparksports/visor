@@ -1,0 +1,201 @@
+#!/bin/sh
+# visorOS Timeline v0 (plan Day 5) — the run journal as a scrub axis.
+# Win+T opens this in a foot window (labwc rc.xml binds W-t).
+#
+# A projection, nothing more: every line is a journal record rendered in
+# sequence order, with the cut points (run.resumed from_seq) marked —
+# where the run died and what replay recovered. `u N` renders what a fork
+# from seq N would re-run (render-only: executing a fork is a broker-side
+# run.fork intent, never a desktop action — the shell has zero authority).
+# Reads are Ledger-free: `journal tail` over the run's journal.
+#
+#   (no args)      interactive — latest completed run
+#   RUN            interactive — that run
+#   --render RUN   one-shot text timeline (gates, pipes); exit 2 if the
+#                  journal is unreadable
+#   --render RUN --from N   start the view at seq N
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+BROKER=/var/lib/visor
+
+hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
+hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
+
+usage() { echo "usage: visor-timeline [RUN | --render RUN [--from N]]" >&2; return 1; }
+
+# timeline records -> text. argv: DATAFILE [--from N] — the data rides a
+# file argument because `python3 - <<EOF` eats stdin (program source IS
+# stdin); piping JSON into the same invocation delivers EOF instead.
+render_timeline() {
+  python3 - "$@" <<'PYEOF'
+import json, sys
+data_file = sys.argv[1]
+mode_from = None
+args = sys.argv[2:]
+if "--from" in args:
+    i = args.index("--from")
+    mode_from = int(args[i + 1])
+try:
+    recs = json.load(open(data_file))["records"]
+except (KeyError, ValueError, OSError):
+    print("(journal unreadable)"); raise SystemExit(2)
+AMBER, GREEN, RED, OFF = "\033[33m", "\033[32m", "\033[31m", "\033[0m"
+
+
+def one_line(r):
+    p = r.get("payload") or {}
+    t = r["type"]
+    if t == "run.started":
+        return f"goal={str(p.get('goal',''))[:56]}"
+    if t == "run.resumed":
+        return f"{GREEN}── cut recovered, replay from seq {p.get('from_seq')}{OFF}"
+    if t == "intent.proposed":
+        it = p.get("intent") or {}
+        arg = (it.get("argv") or it.get("path") or it.get("url")
+               or it.get("skill_name") or "")
+        if isinstance(arg, list):
+            arg = " ".join(arg)
+        return f"{p.get('intent_id')} {it.get('kind','?')} {arg}".rstrip()
+    if t == "intent.asked":
+        return f"{AMBER}{p.get('intent_id')} → human queue: {p.get('reason')}{OFF}"
+    if t == "intent.admitted":
+        cap = p.get("capability", "")
+        color = GREEN if cap == "human-approved" else ""
+        return (f"{color}{p.get('intent_id')} capability={cap}{OFF}"
+                if color else f"{p.get('intent_id')} capability={cap}")
+    if t == "intent.denied":
+        return f"{RED}{p.get('intent_id')} denied: {p.get('reason')}{OFF}"
+    if t == "effect.executed":
+        rc = p.get("receipt") or {}
+        detail = rc.get("exit_code", rc.get("bytes_written", "?"))
+        return f"{p.get('intent_id')} {rc.get('kind','?')} (exit {detail})"
+    if t == "decision.human":
+        word = "approved" if p.get("approved") else "rejected"
+        color = GREEN if p.get("approved") else RED
+        return f"{color}{word} by operator — {p.get('ask_file')}{OFF}"
+    if t == "run.waiting":
+        return f"parked on {p.get('on')}"
+    if t == "run.finished":
+        return f"answer={str(p.get('answer',''))[:56]}"
+    if t == "model.turn":
+        return f"turn={p.get('index')}"
+    return ""
+
+
+shown = 0
+for r in recs:
+    if mode_from is not None and r["seq"] < mode_from:
+        continue
+    print(f"  {r['seq']:>3}  {r['type']:<17} {one_line(r)}")
+    shown += 1
+if not shown:
+    print("  (no records at or after that seq)")
+PYEOF
+}
+
+# fetch a run's records as journal-tail JSON to a temp file
+fetch_run() {
+  t=$(mktemp) || return 1
+  hcj journal tail "$1" -n 400 > "$t" 2>/dev/null || { rm -f "$t"; return 1; }
+  printf '%s' "$t"
+}
+
+# latest completed run id from the system journal (Ledger-free)
+latest_run() {
+  t=$(mktemp) || return 1
+  hcj journal tail -n 120 > "$t" 2>/dev/null || { rm -f "$t"; return 1; }
+  rid=$(python3 - "$t" <<'PYEOF'
+import json, sys
+try:
+    recs = json.load(open(sys.argv[1]))["records"]
+except (KeyError, ValueError):
+    raise SystemExit(0)
+done = [r["payload"].get("run_id") for r in recs
+        if r["type"] == "sched.completed"]
+print(done[-1] if done else "")
+PYEOF
+  )
+  rm -f "$t"
+  printf '%s' "$rid"
+}
+
+case "${1:-}" in
+  --render)
+    # exactly: --render RUN  |  --render RUN --from N   (POSIX sh — no ${@:3})
+    if [ $# -eq 2 ]; then
+      :
+    elif [ $# -eq 4 ] && [ "$3" = "--from" ]; then
+      case "$4" in ''|*[!0-9]*) usage; exit 1 ;; esac
+    else
+      usage; exit 1
+    fi
+    t=$(fetch_run "$2") || { echo "no journal for run $2" >&2; exit 2; }
+    if [ "$#" -eq 4 ]; then
+      render_timeline "$t" --from "$4"
+    else
+      render_timeline "$t"
+    fi
+    rc=$?
+    rm -f "$t"
+    exit $rc
+    ;;
+  -h|--help) usage; exit 1 ;;
+  '') RUN=$(latest_run) ;;
+  *) RUN=$1 ;;
+esac
+
+# ---- interactive timeline -------------------------------------------------
+draw() {
+  clear
+  echo "=== visorOS Timeline — run: ${RUN:-?} ===  $(date)"
+  if [ -n "$RUN" ]; then
+    t=$(fetch_run "$RUN") || t=""
+    if [ -n "$t" ]; then
+      render_timeline "$t"
+      rm -f "$t"
+    else
+      echo "  (no journal for run $RUN)"
+    fi
+  else
+    echo "  (no completed runs yet — the axis fills as agents work)"
+  fi
+  echo ""
+  echo "u N = fork-from-N view (render only) | n RUN = switch | q=quit | Enter=redraw"
+}
+
+while :; do
+  draw
+  printf '> '
+  IFS= read -r line || exit 0
+  set -- $line
+  case "${1:-}" in
+    u)
+      if [ -n "${2:-}" ] && [ -n "$RUN" ]; then
+        clear
+        echo "=== fork-from-${2} view — run: $RUN (RENDER ONLY) ==="
+        echo "a run.fork intent from seq ${2} would replay everything below;"
+        echo "admitted effects may re-run (at-least-once). Executing a fork"
+        echo "is a broker-side intent (needs allow_fork) — the desktop never"
+        echo "executes. Records at/after seq ${2}:"
+        t=$(fetch_run "$RUN") || t=""
+        if [ -n "$t" ]; then
+          render_timeline "$t" --from "$2"
+          rm -f "$t"
+        else
+          echo "  (no journal)"
+        fi
+        echo ""
+        printf 'Enter=back '
+        IFS= read -r _ || exit 0
+      else
+        echo "usage: u N (with a run loaded)"
+      fi
+      ;;
+    n)
+      [ -n "${2:-}" ] && RUN=$2 || echo "usage: n RUN"
+      ;;
+    q|quit) exit 0 ;;
+    '') ;;
+    *) echo "unknown command: $1" ;;
+  esac
+done
