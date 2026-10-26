@@ -856,3 +856,23 @@ real:
 
 Open: the waybar Start button module doesn't render (config/module
 nit); the memory module spams "argument not found" into waybar.log.
+
+### Day 7 (cont. 2) — author-driven finds: the Hub traceback
+
+Win+H opened the Hub to a Python traceback: the broker panel assumed
+`metrics` was a JSON object; the console exports Prometheus TEXT, so
+`.items()` died. The gate stayed green because `g6.hub` exercises the
+--status data path, which never renders — the RENDER path had zero
+coverage until a human pressed the key. Fixed (hub renders the text;
+committed), grafted into the rig image over the serial console, and
+verified the same way the keybind was: monitor-injected Win+H opens a
+clean Hub with live broker numbers. Lesson compounding from the login
+find: **the live desktop exercises paths CI never touches — keybinds,
+render paths, real login. A 'live-session smoke' gate belongs in CI**
+(open each surface, assert no Traceback on screen via grim + OCR-less
+pixel/text heuristics, or at minimum drive each tool's render mode).
+That's the next session's first item.
+
+Also: a graft VM that ignores monitor `quit` (the hold-open flake,
+other side) blocked the relaunch via a second WHPX partition — kill
+-all-qemu before any relaunch is now reflex.
