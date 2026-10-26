@@ -389,13 +389,16 @@ KSTEPS
   }
   ( ksubmit >> "$KLOG" 2>&1 ) &
   KSUB=$!
-  pid=""
+  # wait until the run is LIVE (admitted, inside its effect) — a kill at
+  # spawn lands during python startup, before any record exists, and the
+  # drill is about dangling MID-RUN state (run 40278055735 find)
   i=0
   while [ $i -lt 30 ]; do
-    pid=$(pgrep -f 'harness_cli.py.*run submit' | head -1)
-    [ -n "$pid" ] && break
+    grep -q 'intent.admitted' /var/lib/visor/runs/g6kill/journal.jsonl 2>/dev/null && break
     i=$((i + 1)); sleep 1
   done
+  grep -q 'intent.admitted' /var/lib/visor/runs/g6kill/journal.jsonl 2>/dev/null     || { echo "run never went live" >> "$KLOG"; G6K=1; }
+  pid=$(pgrep -f 'harness_cli.py.*run submit' | head -1)
   [ -n "$pid" ] || { echo "run process never appeared" >> "$KLOG"; G6K=1; }
   # the guard must refuse a pid that is not a live agent process
   /usr/local/bin/visor-agent-hub --kill 999999 >> "$KLOG" 2>&1 && G6K=1
@@ -406,9 +409,10 @@ KSTEPS
   fi
   wait "$KSUB" 2>/dev/null || true
   python3 - <<'KASSERT1' || G6K=1
-import json
-recs = [json.loads(l) for l in open("/var/lib/visor/runs/g6kill/journal.jsonl")
-        if l.strip()]
+import json, os
+p = "/var/lib/visor/runs/g6kill/journal.jsonl"
+assert os.path.exists(p), "no journal — kill landed before the run started"
+recs = [json.loads(l) for l in open(p) if l.strip()]
 seq = [r["type"] for r in recs]
 assert "run.finished" not in seq, f"run finished before the kill (race): {seq}"
 KASSERT1

@@ -637,5 +637,14 @@ resubmission resumes to completion with the chain verified. The
 operator's red button, exercised end-to-end in CI; assertions
 rehearsed on synthetic journals before the push.
 
+r2 (run 40278055735 find): the drill's FIRST CI round killed too early
+— pgrep saw the submit at spawn, the SIGKILL landed during python
+startup, before run.started existed; the "resume" was really a fresh
+run (no run.resumed; both asserts failed correctly). The drill now
+waits for `intent.admitted` in the run's journal before killing — a
+mid-effect kill with genuinely dangling state — and asserts the journal
+exists. Everything else in the round was green (r3's waybar fix held;
+g2.waybar ok).
+
 Next: Iteration 5 — upstream re-vendor (70fce74) + the decision-socket
 proposal.
