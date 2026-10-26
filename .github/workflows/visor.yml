@@ -84,10 +84,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mkosi ovmf qemu-system-x86
-          # ukify + systemd-boot bits are required for Bootable=yes images;
-          # noble may name them differently across releases — try both.
-          sudo apt-get install -y systemd-ukify systemd-boot-efi || \
-            sudo apt-get install -y ukify || true
+          # Bootable=yes needs the systemd-boot binary + ukify where the
+          # runner's mkosi looks for them. Package names differ across
+          # releases, and a combined install fails ATOMICALLY when one
+          # name is missing (the G3.1 round-1 find) — install per-package.
+          for p in systemd-boot-efi systemd-ukify ukify; do
+            sudo apt-get install -y "$p" || true
+          done
+          ls -la /usr/lib/systemd/boot/efi 2>/dev/null || echo "note: no systemd-boot on runner"
           which ukify || true
       - name: Build appliance image
         run: |
@@ -185,6 +189,35 @@ jobs:
           echo "G2 in-use: ${IN_USE} MiB (budget 512)"
           [ "$IN_USE" -lt 512 ] || { echo "G2: memory budget exceeded"; ok=0; }
           [ "$ok" = 1 ] && echo "GATE G2: PASS" || { echo "GATE G2: FAIL"; exit 1; }
+      - name: UEFI boot proof (systemd-boot -> UKI -> kernel handoff)
+        # The image now carries its own ESP + UKI (Bootable=yes). Boot it
+        # under OVMF with NO -kernel: if the serial log shows the kernel's
+        # own banner, the bootloader chain handed off end to end. Product
+        # posture — no test flag, so the guest boots toward the live
+        # desktop; we witness the handoff and stop the VM.
+        run: |
+          set -euo pipefail
+          OVMF_CODE=$(ls /usr/share/OVMF/OVMF_CODE*.fd 2>/dev/null | head -1)
+          OVMF_VARS=$(ls /usr/share/OVMF/OVMF_VARS*.fd 2>/dev/null | head -1)
+          [ -n "$OVMF_CODE" ] || { echo "no OVMF firmware found"; exit 1; }
+          cp "$OVMF_VARS" /tmp/ovmf-vars.fd
+          qemu-system-x86_64 -machine q35 -m 2048 -smp 2 -accel tcg             -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE"             -drive if=pflash,format=raw,file=/tmp/ovmf-vars.fd             -drive file=mkosi/visor-g2.img,format=raw             -display none -monitor none -serial file:build-uefi-serial.log             -no-reboot &
+          UEFI_PID=$!
+          ok=0
+          for i in $(seq 1 60); do
+            if grep -aq "Linux version" build-uefi-serial.log 2>/dev/null; then ok=1; break; fi
+            sleep 5
+          done
+          kill $UEFI_PID 2>/dev/null || true
+          [ "$ok" = 1 ] && echo "UEFI BOOT: kernel handoff witnessed (bootloader chain green)"                          || { echo "UEFI BOOT: no kernel handoff in 300s"; tail -30 build-uefi-serial.log; exit 1; }
+      - name: Read-only root boot proof (dm-verity precondition)
+        # VERITY-PLAN v0: the image must reach userspace (login prompt)
+        # with ro on the root and NO test flag — read-only root is the
+        # precondition for the verified-root work.
+        run: |
+          set -euo pipefail
+          timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "root=/dev/sda1 ro console=ttyS0"             -drive file="$IMG",format=raw             -display none -monitor none -serial file:build-ro-serial.log             -no-reboot || true
+          grep -aq "login:" build-ro-serial.log             && echo "RO ROOT: userspace alive on a read-only root"             || { echo "RO ROOT: no login prompt"; tail -30 build-ro-serial.log; exit 1; }
       - name: G3 appliance gate (A/B slots + atomic update + rollback)
         run: python3 test/gate_g3.py
       - name: G5 broker gate (harnessOS trust kernel in-image)
