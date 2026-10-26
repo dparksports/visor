@@ -1,0 +1,100 @@
+#!/bin/sh
+# visor-store — the agent store window, v0 (Iteration 10). Win+A.
+#
+# A projection of the broker's content-addressed registry: every line is
+# a registry.journal.jsonl record (plain read, Ledger-free). Installs
+# are GOVERNED runs, never direct writes: `--install PKG.json` submits a
+# package.install intent through the console with allow_install — the
+# monitor admits it, the effector checksum-verifies it, the registry
+# journals it. Packages are authored artifacts (signed/checked by the
+# effector); the store never fabricates them. As the desktop user the
+# install rides the narrow sudo lever (same pattern as the panel's
+# decide): the only thing it elevates is the governed submit.
+#
+#   (no args)             interactive listing
+#   --status              data-path check (gates)
+#   --install PKG.json    governed install (steps file: a package.install
+#                         intent carrying skill_name/skill/checksum)
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+BROKER=/var/lib/visor
+
+case "$0" in
+  */*) SELF=$(readlink -f "$0") ;;
+  *)   SELF=$(command -v "$0") ;;
+esac
+
+hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
+hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
+
+usage() { echo "usage: visor-store [--status | --install PKG.json]" >&2; return 1; }
+
+list_artifacts() {
+  t=$(mktemp) || return 1
+  cat "$BROKER/runs/registry.journal.jsonl" > "$t" 2>/dev/null || : > "$t"
+  python3 - "$t" <<'PYEOF'
+import json, sys
+try:
+    recs = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+except (OSError, ValueError):
+    print("  (registry unreadable)"); raise SystemExit
+arts = [r["payload"] for r in recs if "artifact_id" in r.get("payload", {})]
+for a in arts[-12:]:
+    print(f"  {a.get('name','?')}  ({a.get('kind','?')}, by {a.get('created_by','?')})")
+if not arts:
+    print("  (nothing installed — the registry is empty)")
+PYEOF
+  rm -f "$t"
+}
+
+case "${1:-}" in
+  --status)
+    # the registry file readable or absent-but-dir-present = alive
+    [ -d "$BROKER/runs" ] || return 1
+    list_artifacts >/dev/null 2>&1 || return 1
+    exit 0
+    ;;
+  --install)
+    [ $# -eq 2 ] && [ -f "$2" ] || { usage; exit 1; }
+    if [ "$(id -u)" != 0 ]; then
+      exec sudo -n "$SELF" --install "$2"
+    fi
+    out=$(hcj run submit --goal "store install" --steps-file "$2" \
+          --run-id store.$(date +%s) --cap allow_install=true 2>&1) || {
+      printf '%s\n' "$out" >&2; exit 2; }
+    printf '\033[32minstalled\033[0m %s\n' "$out"
+    ;;
+  -h|--help) usage; exit 1 ;;
+  '') ;;
+  *) usage; exit 1 ;;
+esac
+
+# ---- interactive ----------------------------------------------------------
+while :; do
+  clear
+  echo "=== visorOS agent store (v0) ===  $(date)"
+  echo "--- installed (content-addressed registry) ---"
+  list_artifacts
+  echo ""
+  echo "install PKG.json (governed run; sudo lever as desktop user) | q=quit"
+  printf '> '
+  IFS= read -r line || exit 0
+  set -- $line
+  case "${1:-}" in
+    install)
+      if [ -n "${2:-}" ]; then
+        if [ "$(id -u)" != 0 ]; then
+          sudo -n "$SELF" --install "$2"
+        else
+          hcj run submit --goal "store install" --steps-file "$2" \
+            --run-id store.$(date +%s) --cap allow_install
+        fi
+      else
+        echo "usage: install PKG.json"
+      fi
+      ;;
+    q|quit) exit 0 ;;
+    '') ;;
+    *) echo "unknown command: $1" ;;
+  esac
+done

@@ -33,6 +33,8 @@
     <keybind key="W-k"><action name="Execute" command="visor-agent-panel"/></keybind>
     <!-- Win+H: Agent Hub — status, grants, kill lever (G6) -->
     <keybind key="W-h"><action name="Execute" command="visor-agent-hub"/></keybind>
+    <!-- Win+A: agent store — the governed registry (G6) -->
+    <keybind key="W-a"><action name="Execute" command="visor-store"/></keybind>
     <!-- Win+V: Windows VM wizard — fenced, bring-your-own-ISO (G4) -->
     <keybind key="W-v"><action name="Execute" command="visor-vm-wizard"/></keybind>
     <!-- Win+C: consent — what this run was granted at start (G6) -->
