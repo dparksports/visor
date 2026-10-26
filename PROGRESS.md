@@ -484,9 +484,22 @@ executes). `--render RUN` is the one-shot machine path. Ledger-free
 reads (`journal tail`), data via file argv (the `python3 - <<EOF` stdin
 trap bit me once more mid-build — caught in host rehearsal before push).
 `g6.timeline ok` rides test boots, greping the g6loop timeline for both
-the cut point and the human approval.
+the cut point and the human approval. Witnessed green in run `40260177206`
+— all seven g6 markers now ride every image boot: broker, panel, hub,
+review, perms, loop, timeline.
 
-Next: gallery commit-back, then the daily-driver prep.
+## Day 5 (cont. 4) — gallery commit-back (G6's publish half)
+
+The iteration gallery regenerates every run; now it also commits itself
+back to main as `visor-ci` when the run is a green push to main
+(`contents: write` on the appliance-image job; `[skip ci]` on the
+gallery commit — a gallery-only push has nothing to boot). PR runs keep
+the artifact-only behavior. The gallery becomes part of the repo's
+living record instead of a perishable artifact.
+
+What remains of G6 after this: the author's daily-driver session on
+hardware — docs/DAILY-DRIVER.md is the procedure; CI cannot do this one
+for us.
 
 Next: Timeline/undo projection (plan Day 5), then gallery commit-back.
 

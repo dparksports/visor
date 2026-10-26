@@ -75,6 +75,9 @@ jobs:
     # G2 — full desktop image: build with mkosi, boot it in QEMU,
     # assert the G2 markers AND the memory budget. REQUIRED since green.
     runs-on: ubuntu-latest
+    permissions:
+      # the gallery commit-back pushes to the repo as visor-ci
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - name: Install mkosi + OVMF + boot tools
@@ -179,6 +182,20 @@ jobs:
         run: python3 test/gate_g4.py
       - name: Regenerate iteration gallery
         run: python3 scripts/build_gallery.py
+      - name: Commit gallery back to main
+        # the gallery lives in the repo (G6), not just as an artifact.
+        # [skip ci] on the commit — a gallery-only push has nothing to boot.
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          git config user.name "visor-ci"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/iteration-gallery.md
+          if git diff --cached --quiet; then
+            echo "gallery unchanged — nothing to commit"
+          else
+            git commit -m "gallery: regenerate from gate metrics [skip ci]"
+            git push
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
