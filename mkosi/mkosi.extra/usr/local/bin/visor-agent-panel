@@ -1,29 +1,151 @@
 #!/bin/sh
-# visorOS agent panel v0 (plan Day 2) — journal-driven, read-only.
-# Win+K opens this in a foot window (labwc rc.xml binds W-k).
-# v0 shows runs, pending approvals, and the journal tail straight from the
-# broker's project root; review-card actions land in v1 (plan Day 3).
-# `--status` is the machine-checkable data path used by the gates.
+# visorOS agent panel v1 (plan Day 3) — review cards with journaled
+# approve/reject. Win+K opens this in a foot window (labwc rc.xml W-k).
+#
+# One action path: every decision goes through `harness approvals decide`,
+# which writes the decision into the ask file and appends a decision.human
+# record to the system journal (upstream console surface — the panel never
+# writes broker state itself). Cards are a projection: pending asks render
+# amber (ask_amber), approvals green (admit_green), rejections red
+# (deny_red) — the tokens.json card language, ANSI-mapped.
+#
+#   (no args)   interactive panel
+#   --status    data-path check (gates): the console must be invocable AND
+#               clean — exit 0 only when both listings exit 0 Traceback-free
+#   --decide N --approve | --reject   decide pending card N (gate path)
+# Exit codes: 0 ok, 1 usage, 2 failure.
+#
+# harness_cli is invoked through FUNCTIONS, never string vars: `"$H"` as a
+# quoted var is one giant command name (127) — v0 shipped that and its gate
+# marker passed vacuously. Python blocks take DATA as a file argument, the
+# program as the heredoc — `python3 - <<EOF` eats stdin, so piped JSON
+# would never arrive.
 set -u
 BROKER=/var/lib/visor
-H="python3 /opt/harnessOS/src/harness_cli.py --root $BROKER"
 
-if [ "$1" = "--status" ]; then
-  # data path is alive unless the console itself breaks (Traceback).
-  # empty listings are legal states, not failures.
-  out=$("$H" approvals list 2>&1; "$H" run list 2>&1)
-  case "$out" in *Traceback*) exit 1;; esac
-  exit 0
-fi
+hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
+hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
+
+usage() { echo "usage: visor-agent-panel [--status | --decide N --approve|--reject]" >&2; exit 1; }
+
+# Print the ask file of pending card N (cards are pending asks in file
+# order — the same numbering the interactive view shows).
+pick_card() {
+  t=$(mktemp) || return 1
+  hcj approvals list > "$t" 2>/dev/null || { rm -f "$t"; return 1; }
+  python3 - "$1" "$t" <<'PYEOF'
+import json, sys
+try:
+    n = int(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+data = json.load(open(sys.argv[2]))
+pending = [a["file"] for a in data.get("approvals", []) if not a.get("decided")]
+if n < 1 or n > len(pending):
+    print(f"no pending card {n} (1-{len(pending)})", file=sys.stderr)
+    sys.exit(1)
+print(pending[n - 1])
+PYEOF
+  rc=$?
+  rm -f "$t"
+  return $rc
+}
+
+# decide N approve|reject — the single action path. Prints the harness
+# result; exits 1 on usage, 2 on failure.
+decide() {
+  n=$1; action=$2
+  case "$n" in ''|*[!0-9]*) usage ;; esac
+  case "$action" in approve|--approve) flag=--approve ;; reject|--reject) flag=--reject ;; *) usage ;; esac
+  file=$(pick_card "$n") || exit 1
+  if out=$(hcj approvals decide "$file" "$flag" 2>&1); then
+    case "$flag" in
+      --approve) printf '\033[32mapproved\033[0m %s\n' "$out" ;;
+      --reject)  printf '\033[31mrejected\033[0m %s\n' "$out" ;;
+    esac
+  else
+    printf '%s\n' "$out" >&2
+    exit 2
+  fi
+}
+
+case "${1:-}" in
+  --status)
+    # the console must actually run: a 127 (or any nonzero) is a broken
+    # data path, not an "empty but legal" state. Only then is output text
+    # inspected — Traceback means the console itself broke.
+    out1=$(hc approvals list 2>&1); rc1=$?
+    out2=$(hc run list 2>&1); rc2=$?
+    [ "$rc1" = 0 ] && [ "$rc2" = 0 ] || exit 1
+    case "$out1$out2" in *Traceback*) exit 1;; esac
+    exit 0
+    ;;
+  --decide)
+    [ $# -eq 3 ] || usage
+    decide "$2" "$3"
+    exit
+    ;;
+  -h|--help) usage ;;
+  '') ;;
+  *) usage ;;
+esac
+
+# ---- interactive panel ----------------------------------------------------
+render() {
+  clear
+  echo "=== visorOS agent panel (v1 — review cards) ===  $(date)"
+  echo "--- review cards (pending) ---"
+  t=$(mktemp) || return 1
+  if hcj approvals list > "$t" 2>/dev/null; then
+    python3 - "$BROKER" "$t" <<'PYEOF'
+import json, os, sys
+root, data_file = sys.argv[1], sys.argv[2]
+data = json.load(open(data_file))
+approvals = data.get("approvals", [])
+pending = [a for a in approvals if not a.get("decided")]
+for n, a in enumerate(pending, 1):
+    detail = a.get("kind") or "?"
+    try:  # display only: the ask file is the queue's contract artifact
+        with open(os.path.join(root, "runs", "approvals", a["file"])) as f:
+            intent = (json.load(f).get("intent") or {})
+        arg = (intent.get("argv") or intent.get("path")
+               or intent.get("url") or intent.get("skill_name") or "")
+        if isinstance(arg, list):
+            arg = " ".join(arg)
+        detail = f"{intent.get('kind', detail)}  {arg}".rstrip()
+    except (OSError, ValueError):
+        pass
+    print(f"  \033[33m[{n}] {detail}\033[0m")
+    print(f"      run={a['run_id']}  intent={a.get('intent_id')}")
+    print(f"      reason: {a.get('reason')}")
+if not pending:
+    print("  (no pending approvals)")
+for a in [a for a in approvals if a.get("decided")][-3:]:
+    color, word = ("\033[32m", "approved ") if a.get("approved") \
+        else ("\033[31m", "rejected ")
+    print(f"  {color}{word}{a['file']}\033[0m")
+PYEOF
+  else
+    echo "  (approvals unreadable)"
+  fi
+  rm -f "$t"
+  echo "--- runs ---"
+  hc run list 2>/dev/null || echo "(no runs yet)"
+  echo "--- journal tail ---"
+  hc journal tail -n 4 2>/dev/null || echo "(no journal yet)"
+  echo ""
+  echo "approve N | reject N | q=quit | Enter=refresh"
+}
 
 while :; do
-  clear
-  echo "=== visorOS agent panel (v0) ===  $(date)"
-  echo "--- runs ---"
-  "$H" run list 2>/dev/null || echo "(no runs yet)"
-  echo "--- pending approvals ---"
-  "$H" approvals list 2>/dev/null || echo "(none)"
-  echo ""
-  echo "(auto-refresh 3s — approve/reject arrive in v1)"
-  sleep 3
+  render
+  printf '> '
+  IFS= read -r line || exit 0   # foot window closed — clean exit
+  set -- $line
+  case "${1:-}" in
+    approve|reject) decide "$2" "$1" ;;
+    q|quit) exit 0 ;;
+    '') ;;
+    *) echo "unknown command: $1" ;;
+  esac
 done

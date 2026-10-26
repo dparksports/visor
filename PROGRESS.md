@@ -313,3 +313,55 @@ from the broker root via harness_cli; `g6.panel ok` rides every image gate
 Find: harness_cli exit codes on empty listings made the first --status
 brittle — semantics fixed in r2. Next (plan Day 3): review cards with
 journaled approve/reject.
+
+## Day 5 (plan Day 3) — review cards v1 — journaled approve/reject
+
+`visor-agent-panel` v1: pending asks render as numbered review cards
+(amber; argv/path detail, run/intent ids, escalation reason), decisions go
+through `harness approvals decide` — one action path for the interactive
+commands (`approve N` / `reject N`) and the machine path (`--decide N
+--approve|--reject`), so every decision writes the ask-file decision AND a
+`decision.human` record into `runs/system.journal.jsonl` (upstream console
+surface; the panel never writes broker state). New gate marker `g6.review
+ok` (test boots only): files two asks per the upstream operator-demo
+pattern (the ask file IS the queue's contract), drives approve on card 1
+and reject on the renumbered card 1, asserts the out-of-range guard
+refuses, asserts both `decision.human` records (true/false) by ask_file,
+and `journal verify` stays green.
+
+**Witnessed on the rig host** (full rehearsal against the vendored
+harnessOS with a temp broker root; image run rides CI as ever):
+
+```
+status exit 0 → approve card 1 (green, approved=true) → reject card 1
+(green, approved=false, card b renumbered to 1) → guard "no pending card 9
+(1-0)" exit 1 → journal: decision.human ×2 (true/false by ask_file) →
+chain verified (3 records) → MARK: g6.review ok, FAIL=0
+negative rehearsal (ask removed): AssertionError + g6.review fail, FAIL=1
+```
+
+Two honest finds, both caught by the local rehearsal before CI:
+
+1. **v0's data path was dead in-image and its gate marker passed
+   vacuously.** `"$H" cmd` — a *quoted* string var — is one giant command
+   name (exit 127, "No such file or directory"), and that text contains no
+   `Traceback`, so `--status` exited 0 while the panel never once talked
+   to harness_cli (the interactive loop just showed its "(no runs yet)"
+   fallbacks). Fix: harness_cli is invoked through shell *functions*
+   (`hc`/`hcj`), never string vars; `--status` now requires both listings
+   to exit 0 (127/absent console = broken data path, not an empty-but-
+   legal state) and then checks for Traceback. The vacuous green is
+   structurally impossible now.
+2. `python3 - <<EOF` fed the program AND consumed stdin, so piping JSON
+   into the same invocation delivered EOF to `json.load` (first dry-run
+   round: JSONDecodeError on every card). Fix: python blocks take their
+   data as a file argument (mktemp), the heredoc carries only the program.
+
+Open items (next session, in order):
+
+- Product-mode perms: g2check drives the panel as root; the desktop user
+  via foot needs read access to /var/lib/visor/runs (StateDirectory group
+  or a broker read API over the seam) — decide before the Agent Hub work.
+- Agent Hub (status/grants/kill views over the journal) — plan Day 4.
+- Timeline/undo projection (`run.resumed`, overlay seq ranges) after that.
+

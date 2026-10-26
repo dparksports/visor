@@ -163,13 +163,56 @@ else
   mark "g6.broker fail"; FAIL=1
   systemctl status visor-broker.service > /dev/console 2>&1 || true
 fi
-# agent panel v0: executable exists and its data path works against the
+# agent panel v1: executable exists and its data path works against the
 # live broker root (Win+K binding already shipped in labwc rc.xml)
 if [ -x /usr/local/bin/visor-agent-panel ] \
    && /usr/local/bin/visor-agent-panel --status >/dev/null 2>&1; then
   mark "g6.panel ok"
 else
   mark "g6.panel fail"; FAIL=1
+fi
+# review cards: the human decision loop, end to end, journaled. Upstream
+# operator-demo pattern — the ask file is the queue's contract. Both card
+# actions go through the panel's single action path (harness approvals
+# decide); the decisions must land in the system journal and the chain
+# must still verify. Test boots only (disposable broker state).
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  ADIR=/var/lib/visor/runs/approvals
+  p() { python3 /opt/harnessOS/src/harness_cli.py --root /var/lib/visor --json "$@"; }
+  mkdir -p "$ADIR"
+  rm -f "$ADIR"/*.ask.json
+  cat > "$ADIR/g6review-a.intent-a.ask.json" <<'EOF'
+{"run_id": "g6review", "intent_id": "intent-a",
+ "intent": {"kind": "run_command", "argv": ["curl", "-s", "https://example.com"]},
+ "reason": "review-card gate: program not in allow_commands"}
+EOF
+  cat > "$ADIR/g6review-b.intent-b.ask.json" <<'EOF'
+{"run_id": "g6review", "intent_id": "intent-b",
+ "intent": {"kind": "write_file", "path": "outside.txt", "content": "x"},
+ "reason": "review-card gate: path outside allowed roots"}
+EOF
+  G6R=0
+  [ "$(p approvals list | python3 -c 'import json,sys; print(json.load(sys.stdin)["pending"])')" = 2 ] || G6R=1
+  /usr/local/bin/visor-agent-panel --decide 1 --approve >/dev/null 2>&1 || G6R=1
+  /usr/local/bin/visor-agent-panel --decide 1 --reject  >/dev/null 2>&1 || G6R=1
+  # out-of-range card must be refused (usage), not acted on
+  /usr/local/bin/visor-agent-panel --decide 9 --approve >/dev/null 2>&1 && G6R=1
+  python3 - /var/lib/visor/runs/system.journal.jsonl <<'PYEOF' || G6R=1
+import json, sys
+recs = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+by_ask = {r["payload"]["ask_file"]: r["payload"]["approved"]
+          for r in recs if r["type"] == "decision.human"}
+assert by_ask.get("g6review-a.intent-a.ask.json") is True, by_ask
+assert by_ask.get("g6review-b.intent-b.ask.json") is False, by_ask
+PYEOF
+  p journal verify >/dev/null 2>&1 || G6R=1
+  if [ "$G6R" = 0 ]; then
+    mark "g6.review ok"
+  else
+    mark "g6.review fail"; FAIL=1
+    p approvals list > /dev/console 2>&1 || true
+    tail -5 /var/lib/visor/runs/system.journal.jsonl > /dev/console 2>&1 || true
+  fi
 fi
 
 # hardening posture re-asserted inside the full image
