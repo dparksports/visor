@@ -104,6 +104,7 @@ jobs:
           # wants-dir symlinks (no chroot postinst — the mkosi sandbox lacks
           # /dev/null and useradd needs a real boot env)
           chmod +x mkosi/mkosi.extra/usr/local/sbin/*.sh mkosi/mkosi.extra/usr/local/bin/*
+          chmod +x mkosi/mkosi.extra/etc/skel/.local/bin/*                    mkosi/mkosi.extra/etc/skel/.config/waybar/visor-module.sh                    mkosi/mkosi.extra/etc/skel/.config/visor/waybar-style.py
           W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
           mkdir -p "$W"
           ln -sf ../visor-g2check.service  "$W/visor-g2check.service"
@@ -162,6 +163,14 @@ jobs:
             -serial file:build-g2-serial.log \
             -no-reboot || true
           echo "=== serial log tail ==="; tail -40 build-g2-serial.log
+          # desktop evidence: unpack the grim screenshot from the serial
+          # stream (marker-fenced base64 from inside the guest)
+          if grep -aq '^g2.shot.begin$' build-g2-serial.log; then
+            sed -n '/^g2.shot.begin$/,/^g2.shot.end$/p' build-g2-serial.log               | sed '1d;$d' | base64 -d > g2-desktop.png
+            file g2-desktop.png || true
+          else
+            echo "no screenshot block in serial log"
+          fi
           # G2 gate: all markers + memory budget (total-available < 512 MiB)
           ok=1
           for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
@@ -209,6 +218,7 @@ jobs:
           path: |
             build-mkosi.log
             build-g2-serial.log
+            g2-desktop.png
             build/g3-*.log
             build/metrics-g3.json
             build/g5-*.log

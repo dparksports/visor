@@ -7,9 +7,16 @@
   "margin": "0",
   "fixed-center": true,
 
-  "modules-left": ["custom-start"],
+  "modules-left": ["custom-start", "custom/visor"],
   "modules-center": ["wlr/taskbar"],
   "modules-right": ["tray", "pulseaudio", "network", "cpu", "memory", "clock"],
+
+  "custom/visor": {
+    "exec": "$HOME/.config/waybar/visor-module.sh",
+    "interval": 5,
+    "return-type": "json",
+    "on-click": "foot visor-agent-panel"
+  },
 
   "custom-start": {
     "format": "◧ Start",

@@ -561,3 +561,31 @@ Four finds, all rehearsed into fixes before the witness:
 
 Next: Iteration 2 — Fluent desktop substance (waybar agent module,
 wofi, swaybg, tokens live-read; CI screenshots).
+
+## Day 6 (cont.) — Iteration 2: a session that survives + a desktop with substance
+
+Honest correction first: the Day-6 "desktop live" witness was TRANSIENT —
+the author found tty1 sitting at a bare shell (labwc had died silently
+after the screendump; serial shows getty respawns). One-shot `exec labwc`
+in .profile meant any compositor death ends the session. Fixed:
+
+- `~/.local/bin/visor-session` — the session SUPERVISOR (.profile execs
+  it): labwc is restarted after a beat on exit, every death logged to
+  ~/.local/state/visor/session.log. A crash is now a blink, not a
+  console.
+- `~/.config/labwc/autostart` — the explicit session chain: compile
+  waybar's stylesheet from tokens.json, raise swaybg, start waybar. The
+  live desktop's bar no longer depends on who-feels-like-starting-it.
+- `waybar-style.py` — tokens.json → style.css at session start (one token
+  file drives the shell; Personalize → restart restyles everything).
+- `visor-module.sh` — the taskbar agent-status module: pending review
+  count from the Ledger-free console surface, amber when a decision
+  waits, click opens the review cards. Rehearsed idle + pending.
+- The G2 gate now proves the REAL session path: labwc comes up via the
+  same autostart chain the live desktop uses (`g2.autostart` — compiled
+  stylesheet + swaybg + waybar alive), not a hand-rolled stand-in.
+- Desktop evidence in CI: grim screenshot inside the guest, marker-
+  fenced base64 on serial, unpacked to a `g2-desktop.png` artifact (soft
+  marker this round; graduates once proven across runners).
+
+Next: Iteration 3 — consent dialog v0 (grants rendered at run start).

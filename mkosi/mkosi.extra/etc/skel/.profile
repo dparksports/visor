@@ -5,5 +5,7 @@
 if [ "$(tty)" = "/dev/tty1" ] && [ -z "${VISOR_SESSION:-}" ] \
    && ! grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   export VISOR_SESSION=1
-  exec labwc
+  # supervisor, not a one-shot: labwc crashing must not leave the user at
+  # a bare shell (rig find — it did). Restarts are logged.
+  exec "$HOME/.local/bin/visor-session"
 fi

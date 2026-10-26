@@ -1,0 +1,7 @@
+# labwc autostart — the visorOS shell. One token file drives the shell:
+# waybar's stylesheet is compiled from tokens.json at session start, then
+# the wallpaper and the taskbar come up. Right-click > Personalize writes
+# tokens.json; the next session start restyles everything.
+python3 "$HOME/.config/visor/waybar-style.py" "$HOME/.config/visor/tokens.json" "$HOME/.config/waybar/style.css"
+swaybg -c '#1e1e1e' &
+waybar &

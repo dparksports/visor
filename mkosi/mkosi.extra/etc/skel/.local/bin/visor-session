@@ -1,0 +1,13 @@
+#!/bin/sh
+# visorOS session supervisor — the desktop must never leave the user at a
+# bare shell. Started by ~/.profile on tty1 (exec): if labwc exits or
+# crashes, it is restarted after a beat; every death is logged so the
+# cause is findable in ~/.local/state/visor/session.log.
+mkdir -p "$HOME/.local/state/visor"
+LOG="$HOME/.local/state/visor/session.log"
+echo "[session] supervisor start $(date)" >> "$LOG"
+while :; do
+  labwc >> "$LOG" 2>&1
+  echo "[session] labwc exited rc=$? at $(date) — restarting in 2 s" >> "$LOG"
+  sleep 2
+done

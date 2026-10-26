@@ -77,36 +77,50 @@ if [ -b /dev/sda4 ]; then
   fi
 fi
 
-# compositor: launch labwc headless as the appliance user; alive after 5 s = ok
+# compositor: the REAL session path — labwc's autostart compiles the token
+# stylesheet, raises swaybg, and starts waybar, exactly as the live desktop
+# does (the supervisor + autostart files ship in /etc/skel). The gate
+# checks that chain, not a hand-rolled stand-in.
 if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   su -s /bin/sh -c '
     export WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1
     export XDG_RUNTIME_DIR=/tmp/xdg
     mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"
     labwc >/tmp/labwc.log 2>&1 & echo $! > /tmp/labwc.pid
-    # wait for the compositor socket, then point waybar at it by name
-    sock=""
-    i=0
-    while [ $i -lt 60 ]; do
-      sock=$(ls "$XDG_RUNTIME_DIR" 2>/dev/null | grep -m1 -E "wayland|labwc" || true)
-      [ -n "$sock" ] && break
-      i=$((i + 1)); sleep 0.1
-    done
-    [ -n "$sock" ] && export WAYLAND_DISPLAY="$sock"
-    waybar >/tmp/waybar.log 2>&1 & echo $! > /tmp/waybar.pid
   ' visor
-  sleep 5
+  sleep 6   # let the autostart chain come up
   if kill -0 "$(cat /tmp/labwc.pid 2>/dev/null)" 2>/dev/null; then
     mark "g2.compositor ok"
   else
     mark "g2.compositor fail"; FAIL=1
     cat /tmp/labwc.log > /dev/console 2>&1 || true
   fi
-  if kill -0 "$(cat /tmp/waybar.pid 2>/dev/null)" 2>/dev/null; then
+  # autostart chain: compiled stylesheet + wallpaper + taskbar
+  if [ -f /home/visor/.config/waybar/style.css ] \
+     && pgrep -u visor -x swaybg >/dev/null 2>&1; then
+    mark "g2.autostart ok"
+  else
+    mark "g2.autostart fail"; FAIL=1
+  fi
+  if pgrep -u visor -x waybar >/dev/null 2>&1; then
     mark "g2.waybar ok"
   else
     mark "g2.waybar fail"; FAIL=1
-    cat /tmp/waybar.log > /dev/console 2>&1 || true
+  fi
+  # desktop evidence: what the session actually shows, as a PNG — grim over
+  # the compositor socket, marker-fenced base64 for CI to unpack (soft
+  # this round: graduates to FAIL-gating once proven across runners)
+  sock=$(ls /tmp/xdg 2>/dev/null | grep -m1 -E 'wayland|labwc' || true)
+  if [ -n "$sock" ] \
+     && su -s /bin/sh -c "XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY='$sock' \
+        grim /tmp/g2-desktop.png" visor >/dev/null 2>&1 \
+     && [ -s /tmp/g2-desktop.png ]; then
+    mark "g2.screenshot ok"
+    mark "g2.shot.begin"
+    base64 -w 76 /tmp/g2-desktop.png
+    mark "g2.shot.end"
+  else
+    mark "g2.screenshot fail"
   fi
 fi
 
