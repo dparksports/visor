@@ -921,3 +921,29 @@ without the first edit's function = undefined call — caught by grep
 before it could ship. The escape-stripping layer also mangled `
 `
 literals twice; line-index patching is now the default for these.
+
+### Day 7 close — discoverability verified on the rig; the VT regression
+
+The iteration's features all WORK — proven by screendump after a
+monitor-injected ctrl-alt-f2: the first-run welcome card renders in
+full plain-words glory over the desktop, taskbar chip + fixed memory
+module alive. The user's window was restored for the evening by an
+injected tty1 login + `chvt 2`.
+
+The find that cost the evening: after the graft, labwc runs (EGL
+software fallback, output found, clients connected — session.log
+proves it) but on a VT it never ACTIVATES — the monitor stays on
+tty1's console while the desktop idles on VT2. First seen together
+with an ordering-cycle skip of systemd-user-sessions (firstboot
+After= user-sessions vs the getty chain — needs a calm root-cause,
+suspect the interaction with session-owned XDG_RUNTIME_DIR and the
+no-logind seat). This is the third live-path-only gap (login, render
+paths, now VT activation) — the live-session smoke gate proposal is
+now three-for-three justified, and VT activation belongs in it.
+
+Honest state at close: rig desktop usable (chvt workaround in hand),
+discoverability layer grafted and verified, CI run of 386a126
+unverified tonight (gh token expired mid-round, second time — re-auth
+and check before the next push). Next session: root-cause VT
+activation; verify the CI run; the Start-menu entries are untested
+live (wofi listing) — one injected meta_l-Return screendump away.
