@@ -669,3 +669,67 @@ docs/PROPOSAL-decision-socket.md as visor's artifact of record. When
 upstream ships it, the sudo levers retire.
 
 Next: Iteration 6 — egress allowlist hot-load (the sacred-fence one).
+
+## Day 6 (cont. 5) — Iterations 6-7: the fence pierced precisely; the VM wizard
+
+**Iteration 6 — egress grant hot-load.** The output chain gained the
+reserved-by-design `agent_egress` set (empty at boot, interval type) +
+`meta skgid "visor" ip daddr @agent_egress accept` — the broker group
+(granted runs) and nothing else reads it. `visor-egress.sh add|del|list`
+is the idempotent lever; nftables now loads After=visor-firstboot (the
+ruleset matches the visor GROUP by name — it must exist before the fence
+loads; "users" was always static, "visor" is not). `g6.egress ok` proves
+the whole story: a run granted allow_domains carries the grant in its
+journal (run.started capabilities) before any packet could flow, the set
+starts empty, add lands, idempotent add, del revokes, idempotent del,
+and all three chains hold `policy drop` throughout. v0 scope honestly:
+mechanism + invariants; the broker owns run-lifecycle wiring once the
+decision socket lands upstream (harnessOS#1).
+
+**Iteration 7 — the Windows VM wizard.** `visor-vm-wizard` (Win+V):
+stages a profile — a real unattend-XML answer template (BYO license:
+visor stores nothing), a manifest, optional genisoimage burn — and
+`visor-vm-run` executes profiles on a DISPOSABLE qcow2 overlay behind
+the structural fence (-net none), overlay discarded unless --commit
+names an output (discard = reject, commit = approve — the seam's
+VM-as-effector shape). `g6.vm ok`: the staged answer file parses as
+genuine unattend XML (namespace + windowsPE pass), the runner's argv
+carries -net none AND an overlay, and dry-run leaks nothing. The real
+Windows install stays rig work (BYO-ISO, docs/WINDOWS-VM.md).
+
+Also: iteration 5's first run was a windows-runner slow flake (G1 leg
+9.9 s vs the 8 s jitter budget on a boot-code-untouched push) — rerun
+green, budget unchanged, noted for the flake ledger.
+
+Next: Iteration 8 — Bootable=yes + the UEFI handoff witness.
+
+## Day 6 (cont. 6) — rounds and finds through iterations 8-11
+
+The fence round taught its lessons hard: r1 nested the agent_egress set
+INSIDE the output chain (nft sets are table-level; the whole ruleset
+failed to load — no fence at all — and g2.nft_default_drop caught it,
+which is exactly its job). r2 fixed the placement; r3 fixed the
+emptiness assert (an empty nft interval set prints NO elements line —
+count addresses, never grep syntax). The VM gate found qemu-img lives
+in Debian's separate qemu-utils package.
+
+Commit-hygiene find (the expensive one): a stash/pop cycle plus a broad
+`git add mkosi.conf` shipped Iteration 8's uncommitted Bootable=yes
+INSIDE Iteration 7's commit — mkosi died installing systemd-boot on a
+runner that never got the package (noble's combined apt line failed
+atomically: one missing name aborts the whole install). Reverted to
+green; it8 lands deliberately with a per-package install loop and the
+UEFI handoff witness.
+
+Iterations 9-11 built and rehearsed: VERITY-PLAN + the ro-root boot
+proof (the verified-root precondition asserted in CI); the agent store
+(Win+A — registry projection + governed installs through the third
+sudo lever; the gate authors a checksummed package via the vendored
+protocol module — the same import harness_cli performs — and asserts
+admission, skill_id receipt, and the registry artifact; finds: --cap
+wants key=value, and registry records carry payload.name with no type
+field); the gallery renderer now puts specific metrics shapes before
+the generic boot-leg row.
+
+Next: the it8 deliberate round (Bootable=yes + per-package runner
+installs + UEFI witness), then the SPEC-BOOT-sensitive claw-back (12).
