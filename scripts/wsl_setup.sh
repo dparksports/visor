@@ -89,7 +89,7 @@ run 'cd /root/visor && sh -c "
   ln -sf ../visor-egressd.service   \$W/visor-egressd.service
   ln -sf /usr/lib/systemd/system/nftables.service \$W/nftables.service
   ln -sf /dev/null mkosi/mkosi.extra/etc/systemd/system/systemd-firstboot.service
-  cd mkosi && mkosi --debug 2>&1 | tee ../build-mkosi.log
+  cd mkosi && mkosi --force --debug 2>&1 | tee ../build-mkosi.log
 "' || { echo "MKOSI BUILD FAILED - see below"; run 'tail -40 /root/visor/build-mkosi.log'; exit 1; }
 echo "image built"
 

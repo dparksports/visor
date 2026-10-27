@@ -121,7 +121,7 @@ jobs:
           # questions, so mask it.
           ln -sf /dev/null mkosi/mkosi.extra/etc/systemd/system/systemd-firstboot.service
           cd mkosi
-          sudo mkosi --debug 2>&1 | tee ../build-mkosi.log || {
+          sudo mkosi --force --debug 2>&1 | tee ../build-mkosi.log || {
             echo "MKOSI BUILD FAILED — log preserved"; exit 1; }
       - name: Boot image in QEMU and capture G2 markers
         run: |

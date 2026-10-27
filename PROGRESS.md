@@ -1293,3 +1293,17 @@ sweep initially stripped CR from two binaries - the committed PDF
 restored from git, a gitignored Rust build artifact deleted
 (nothing local consumes it; CI rebuilds it per run). The ritual
 gains a rule: patch files with binary-mode writes only.
+
+### Day 9 — stale-build class #2: mkosi's "exists already" (the gate caught it)
+
+The egress gated push was BLOCKED - g6.egressd missing - and the
+drill log was empty. The image was stale again, different door:
+mkosi 25.3 refuses to rebuild over an existing output ("Use
+--force to rebuild") and exits 0, so the build phase "succeeded"
+while changing nothing. CI runners are always fresh and never
+met it; the persistent local VM always will. Both build sites now
+run mkosi --force, and the BUILT_COMMIT marker was cleared so the
+next gated push rebuilds for real. Two stale-artifact classes in
+one day - both caught by the gate, both born local-only. The
+pattern is named now: a local pipeline's caches are state that
+must be forced or hashed, never trusted.
