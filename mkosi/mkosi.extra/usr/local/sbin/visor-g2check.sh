@@ -487,6 +487,67 @@ EASSERT1
   fi
 fi
 
+
+# ---- G6: egress grants through the owner ritual (visor-egressd) ----
+# The product promise: the internet is OFF until an OWNER grants it, and
+# even the owner's grants go through the approval queue like everything
+# else. This gate walks the whole path: user request -> spool -> ask in
+# the queue -> human decision (journaled) -> fence element applied ->
+# grants file (the consent surface reads it) -> revoke closes it. The
+# daemon is a consumer of the queue and journal - vendored harnessOS is
+# untouched (BROKER-SEAM).
+if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6ED=0
+  EDLOG=/tmp/g6egressd.log
+  : > "$EDLOG"
+  # reset own state (the gate's contract): spool, daemon state, fence
+  rm -f /home/visor/.local/state/visor/egress-requests/*.json 2>/dev/null
+  rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null
+  rm -f /var/lib/visor/runs/approvals/egress-*.ask.json 2>/dev/null
+  systemctl is-active --quiet visor-egressd 2>/dev/null     || { echo "visor-egressd not running" >> "$EDLOG"; G6ED=1; }
+  # 1. the owner asks (as the desktop user, through the client)
+  su -s /bin/sh -c '/usr/local/bin/visor-egress request 192.0.2.10 gate drill' visor     >> "$EDLOG" 2>&1 || G6ED=1
+  # 2. the ask parks in the queue (daemon converts spool -> ask)
+  EDASK=""
+  for i in $(seq 1 15); do
+    EDASK=$(ls /var/lib/visor/runs/approvals/egress-*.ask.json 2>/dev/null | head -1)
+    [ -n "$EDASK" ] && break
+    sleep 1
+  done
+  [ -n "$EDASK" ] || { echo "no ask parked from the spool" >> "$EDLOG"; G6ED=1; }
+  # 3. a human decides (same write the sudo lever performs)
+  if [ -n "$EDASK" ]; then
+    EDID=$(basename "$EDASK")
+    python3 /opt/harnessOS/src/harness_cli.py --root /var/lib/visor       approvals decide "$EDID" --approve >> "$EDLOG" 2>&1 || G6ED=1
+  fi
+  # 4. the decision is journaled, and the fence opens exactly that dest
+  EDIN=0
+  for i in $(seq 1 15); do
+    nft list set inet visor agent_egress 2>/dev/null | grep -q '192.0.2.10' && EDIN=1 && break
+    sleep 1
+  done
+  [ "$EDIN" = 1 ] || { echo "grant never reached the fence" >> "$EDLOG"; G6ED=1; }
+  grep -q 'decision.human' /var/lib/visor/runs/system.journal.jsonl     || { echo "decision not journaled" >> "$EDLOG"; G6ED=1; }
+  python3 -c "import json; g=json.load(open('/var/lib/visor/egress-grants.json')); assert '192.0.2.10' in g"     >> "$EDLOG" 2>&1 || { echo "grants file wrong" >> "$EDLOG"; G6ED=1; }
+  # 5. revoke closes it - the same ritual, action reversed
+  su -s /bin/sh -c '/usr/local/bin/visor-egress revoke 192.0.2.10' visor     >> "$EDLOG" 2>&1 || G6ED=1
+  EDGONE=0
+  for i in $(seq 1 15); do
+    nft list set inet visor agent_egress 2>/dev/null | grep -q '192.0.2.10' || EDGONE=1 && break
+    sleep 1
+  done
+  [ "$EDGONE" = 1 ] || { echo "revoke never reached the fence" >> "$EDLOG"; G6ED=1; }
+  # reset fence state: the gate leaves the set as empty as it found it
+  /usr/local/sbin/visor-egress.sh del 192.0.2.10 >> "$EDLOG" 2>&1 || true
+  rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null
+  if [ "$G6ED" = 0 ]; then
+    mark "g6.egressd ok"
+  else
+    mark "g6.egressd fail"; FAIL=1
+    cat "$EDLOG" > /dev/console 2>&1 || true
+  fi
+fi
+
 # ---- G6: the fenced VM wizard — structure, fence, disposability ----
 # No Windows in CI (bring-your-own-license is the product shape); the
 # gate proves what CAN be proven: a staged profile's answer file parses

@@ -47,7 +47,7 @@ for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
          "g5.three_beats ok" "g5.chain_ok" \
          "g6.review ok" "g6.perms ok" "g6.loop ok" "g6.timeline ok" \
          "g6.consent ok" "g6.kill ok" "g6.egress ok" "g6.vm ok" \
-         "g6.store ok" "g6.discover ok" \
+         "g6.store ok" "g6.discover ok" "g6.egressd ok" \
          "VISOR G2 HARDENING PASS" "VISOR G2 READY"; do
   grep -aq "$m" "$LOG" || { echo "MISSING: $m"; ok=0; }
 done

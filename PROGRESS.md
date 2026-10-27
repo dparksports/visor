@@ -1268,3 +1268,28 @@ desktop came up on the release image (bar 0.94, modules 1207,
 Start pill 980, welcome card at full extent) before a clean ACPI
 powerdown. The quota-immune channel is the rig's primary fetch
 path now; CI artifacts remain the fallback.
+
+### Day 9 — egress grants through the owner ritual (the fence, pierced honestly)
+
+The product promise finally has its full plumbing: "the internet is
+OFF until an OWNER grants it - and even the owner goes through the
+ritual." visor-egress (client) drops a request in the user's spool;
+visor-egressd (caged root, consumer only - vendored harnessOS is
+untouched, BROKER-SEAM held) converts spool entries into proper
+asks in the shared approval queue, tails the journal, and applies
+the fence element ONLY after decision.human approved. Grants and
+revokes both ride the same path; the grants file is what the
+consent surface and `visor-egress grants` read; the daemon reuses
+the proven visor-egress.sh lever rather than speaking nft itself.
+
+g6.egressd walks the whole road in-image: client request as the
+desktop user -> ask parked -> human decide (journaled) -> element
+lands in agent_egress -> grants file right -> revoke closes it ->
+state reset. No new sudo lever was born.
+
+Host-side lesson (paid immediately): a Python patch script writing
+text-mode converted working-tree files to CRLF, and the cleanup
+sweep initially stripped CR from two binaries - the committed PDF
+restored from git, a gitignored Rust build artifact deleted
+(nothing local consumes it; CI rebuilds it per run). The ritual
+gains a rule: patch files with binary-mode writes only.

@@ -86,6 +86,7 @@ run 'cd /root/visor && sh -c "
   ln -sf ../visor-g2check.service  \$W/visor-g2check.service
   ln -sf ../visor-firstboot.service \$W/visor-firstboot.service
   ln -sf ../visor-broker.service    \$W/visor-broker.service
+  ln -sf ../visor-egressd.service   \$W/visor-egressd.service
   ln -sf /usr/lib/systemd/system/nftables.service \$W/nftables.service
   ln -sf /dev/null mkosi/mkosi.extra/etc/systemd/system/systemd-firstboot.service
   cd mkosi && mkosi --debug 2>&1 | tee ../build-mkosi.log

@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""visor-egressd — the fence's hands. A consumer, never a fork: it reads
+the owner's request spool, parks proper asks in the harnessOS approval
+queue (the queue's file contract), tails the journal for the human
+decision, and applies the nft element only after an approval. Every
+grant and revoke therefore lands in the tamper-evident journal like any
+other decision - the owner's own network grants obey the same ritual as
+the assistants' actions.
+
+State (all under /var/lib/visor, the broker's root):
+  egress-pending.json   asks created, awaiting a decision
+  egress-grants.json    live fence state (read by `visor-egress grants`
+                        and the consent surface), mode 0644
+  egress-tail.offset    journal byte offset
+  egressd.log           the daemon's own actions
+"""
+import json
+import os
+import subprocess
+import time
+from datetime import datetime, timezone
+
+ROOT = "/var/lib/visor"
+APPROVALS = os.path.join(ROOT, "runs", "approvals")
+JOURNAL = os.path.join(ROOT, "runs", "system.journal.jsonl")
+SPOOL = "/home/visor/.local/state/visor/egress-requests"
+PENDING = os.path.join(ROOT, "egress-pending.json")
+GRANTS = os.path.join(ROOT, "egress-grants.json")
+OFFSET = os.path.join(ROOT, "egress-tail.offset")
+LOG = os.path.join(ROOT, "egressd.log")
+LEVER = "/usr/local/sbin/visor-egress.sh"      # idempotent add/del/list
+
+
+def log(msg):
+    with open(LOG, "a") as f:
+        f.write(f"{datetime.now(timezone.utc).isoformat()} {msg}\n")
+
+
+def load(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def save(path, data, mode=0o600):
+    with open(path, "w") as f:
+        json.dump(data, f, indent=1)
+    os.chmod(path, mode)
+
+
+def fence(action, dest):
+    """apply through the existing lever - one primitive, one truth"""
+    r = subprocess.run([LEVER, action, dest], capture_output=True, text=True)
+    return r.returncode == 0, r.stderr.strip()
+
+
+def park_asks():
+    """spool -> approval queue. The ask file IS the queue's contract."""
+    try:
+        entries = sorted(os.listdir(SPOOL))
+    except OSError:
+        return
+    for name in entries:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(SPOOL, name)) as f:
+                req = json.load(f)
+            dest, action = req["dest"], req.get("action", "grant")
+            ts = name.split(".")[0]
+            run_id, intent_id = f"egress-{ts}", "grant-1"
+            ask = {"run_id": run_id, "intent_id": intent_id,
+                   "intent": {"kind": "egress_grant", "action": action,
+                              "dest": dest},
+                   "reason": req.get("reason", "owner egress request")}
+            ask_file = f"{run_id}.{intent_id}.ask.json"
+            with open(os.path.join(APPROVALS, ask_file), "w") as f:
+                json.dump(ask, f, indent=1)
+            pending = load(PENDING, {})
+            pending[ask_file] = {"dest": dest, "action": action}
+            save(PENDING, pending)
+            os.remove(os.path.join(SPOOL, name))
+            log(f"ask parked: {ask_file} {action} {dest}")
+        except Exception as e:                      # noqa: BLE001
+            log(f"spool entry {name} failed: {e}")
+
+
+def tail_decisions():
+    """journal -> fence. Apply only what a human approved."""
+    try:
+        size = os.path.getsize(JOURNAL)
+    except OSError:
+        return
+    off = load(OFFSET, 0)
+    if isinstance(off, int) and size <= off:
+        return
+    with open(JOURNAL) as f:
+        f.seek(off if isinstance(off, int) else 0)
+        chunk = f.read()
+        new_off = f.tell()
+    pending = load(PENDING, {})
+    for line in chunk.splitlines():
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("type") != "decision.human":
+            continue
+        p = rec.get("payload", {})
+        ask_file = p.get("ask_file", "")
+        if ask_file not in pending or not p.get("approved"):
+            continue
+        info = pending.pop(ask_file)
+        dest, action = info["dest"], info["action"]
+        ok, err = fence("add" if action == "grant" else "del", dest)
+        if not ok:
+            log(f"lever {action} {dest} FAILED: {err}")
+            pending[ask_file] = info               # retry next pass
+            continue
+        grants = load(GRANTS, {})
+        if action == "grant":
+            grants[dest] = {"ask": ask_file,
+                            "at": datetime.now(timezone.utc).isoformat()}
+        else:
+            grants.pop(dest, None)
+        save(GRANTS, grants, mode=0o644)           # group-visible read
+        log(f"applied: {action} {dest} (approved via {ask_file})")
+    save(PENDING, pending)
+    save(OFFSET, new_off)
+
+
+def main():
+    os.makedirs(APPROVALS, exist_ok=True)
+    log("visor-egressd start")
+    while True:
+        park_asks()
+        tail_decisions()
+        time.sleep(2)
+
+
+if __name__ == "__main__":
+    main()

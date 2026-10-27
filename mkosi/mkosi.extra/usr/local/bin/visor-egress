@@ -1,0 +1,48 @@
+#!/bin/sh
+# visor-egress — the owner's handle on the network fence. The internet is
+# OFF by default for everyone (nftables default-deny); opening a
+# destination is a DECISION, so requesting one parks an ask in the same
+# approval queue the assistants use. No new sudo lever: the daemon
+# (visor-egressd, root) converts spooled requests into asks, and the
+# decision is applied only after a human approves it in the panel.
+#
+#   visor-egress request <ipv4> [reason...]   ask to open a destination
+#   visor-egress revoke  <ipv4>               ask to close it again
+#   visor-egress grants                        what is open right now
+set -u
+SPOOL="$HOME/.local/state/visor/egress-requests"
+GRANTS="/var/lib/visor/egress-grants.json"
+
+cmd=${1:-}; shift 2>/dev/null || true
+case "$cmd" in
+  request|revoke)
+    dest=${1:-}; shift 2>/dev/null || true
+    case "$dest" in
+      *.*.*.*) ;;                       # crude ipv4 shape check
+      *) echo "usage: visor-egress request|revoke <ipv4> [reason...]" >&2; exit 1 ;;
+    esac
+    reason=${*:-owner request}
+    mkdir -p "$SPOOL"
+    ts=$(date +%s%N)
+    printf '{"action":"%s","dest":"%s","reason":"%s","user":"%s"}\n' \
+      "${cmd#?}" "$dest" "$reason" "${USER:-visor}" > "$SPOOL/$ts.json"
+    echo "requested $cmd for $dest - it now waits in the approval panel (Win+K)"
+    ;;
+  grants)
+    if [ -r "$GRANTS" ]; then
+      python3 - "$GRANTS" <<'EOF'
+import json, sys
+g = json.load(open(sys.argv[1]))
+if not g:
+    print("no destinations granted - the internet stays off")
+for dest, meta in sorted(g.items()):
+    print(f"{dest}  granted {meta.get('at','?')}  ({meta.get('ask','?')})")
+EOF
+    else
+      echo "no grants file yet - the internet stays off"
+    fi
+    ;;
+  *)
+    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+    ;;
+esac
