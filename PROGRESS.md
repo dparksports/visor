@@ -1406,3 +1406,15 @@ in that commit are exactly two (the firstboot install line, the
 BindPaths unit); round 9's gate dumps the session log and the
 state dir on failure so the mechanism gets named by evidence
 instead of theory.
+
+### Day 9 — the waybar regression named: root-owned state chain
+
+The evidence dump ended it: .local/state and .local/state/visor
+were ROOT-OWNED - my firstboot install -d created the missing
+parents as root:root, so the session (as user visor) could write
+NEITHER session.log NOR waybar.log; waybar's launch line died at
+the redirect and the gate failed it for two rounds. The chain is
+now created AS the user (runuser mkdir -p) with a defensive
+chown. The revoke-apply silence got a hang-visible log line
+("decision seen: applying") and the gate dump gained unit state,
+the tail offset, and the journal's last line.

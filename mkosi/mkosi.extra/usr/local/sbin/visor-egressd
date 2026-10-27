@@ -132,6 +132,7 @@ def _tail_decisions():
             continue
         info = pending.pop(ask_file)
         dest, action = info["dest"], info["action"]
+        log(f"decision seen: {action} {dest} - applying")   # hang-visible
         ok, err = fence("add" if action == "grant" else "del", dest)
         if not ok:
             log(f"lever {action} {dest} FAILED: {err}")

@@ -565,6 +565,9 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null
   # evidence completeness: the daemon's own log + live set state
   if [ "$G6ED" = 1 ]; then
+    { systemctl show visor-egressd -p MainPID,ActiveState,SubState;
+      echo "offset: $(cat /var/lib/visor/egress-tail.offset 2>/dev/null)";
+      tail -1 /var/lib/visor/runs/system.journal.jsonl; } >> "$EDLOG" 2>&1 || true
     echo "--- egressd.log ---" >> "$EDLOG"
     tail -n 15 /var/lib/visor/egressd.log >> "$EDLOG" 2>&1 || true
     echo "--- nft set ---" >> "$EDLOG"

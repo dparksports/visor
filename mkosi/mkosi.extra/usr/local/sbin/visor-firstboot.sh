@@ -6,8 +6,12 @@ exec > /dev/console 2>&1
 if ! id visor >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G audio,video,input,users visor
 fi
-# egressd binds this spool writable (its unit must find it here)
-install -d -o visor -g visor -m 700 /home/visor/.local/state/visor/egress-requests 2>/dev/null || true
+# the user state chain + egressd's spool. install -d created MISSING
+# PARENTS as root:root (fresh images have no .local/state) - which
+# made the session's own log writes impossible (the waybar find).
+# Create AS the user so ownership is right by construction.
+runuser -u visor -- mkdir -p /home/visor/.local/state/visor/egress-requests 2>/dev/null || true
+chown visor:visor /home/visor/.local /home/visor/.local/state /home/visor/.local/state/visor 2>/dev/null || true
 # Product-mode decision lever: sudo refuses sudoers.d files that are not
 # mode 0440 (mkosi packs 0644 from git). Enforced every boot, after which
 # the desktop user can raise exactly `visor-agent-panel --decide *`.
