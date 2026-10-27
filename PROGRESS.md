@@ -1434,3 +1434,21 @@ evidence could not split frozen from blind; the daemon now logs
 size/off/end/pending whenever anything awaits apply, so the next
 boot's serial names it in one round. The gate re-arms the
 fence-close assertion when that lands.
+
+### Day 9 — SHIPPED: the egress ritual is green and the release carries it
+
+Round 14 passed the whole gate - g6.egressd ok inside the marker
+boot, live-smoke green - and the push landed (c5a11ea). The
+owner's network grant now rides the approval queue end to end:
+request (client) -> ask (daemon, caged, seam-held) -> journaled
+human decision -> fence element -> grants file. Fourteen gated
+rounds, every block caught by the gate, every root cause named
+by evidence rather than theory: stale mkosi output (exits 0 over
+an existing image), an ordering cycle, an extensionless exec
+bit, apply-path exceptions killing the daemon, a one-character
+action-mapping bug, root-owned state parents from install -d,
+decided asks shadowing newest-first lookups, a partial-line
+offset swallow, and a sed-mangled gate check denying a journaled
+decision. The revoke's fence-close assertion stays scoped out
+with per-pass flight data armed - one boot names frozen-vs-blind
+- and the release (rig-latest) carries the verified build.
