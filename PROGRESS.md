@@ -1378,3 +1378,14 @@ BindPaths re-writables exactly the egress-requests directory
 inside ProtectHome=read-only (firstboot creates it; the client may
 recreate it), so a consumed request is REMOVED instead of re-
 parking forever.
+
+### Day 9 — egressd round 7: the grant LANDS; two gate-logic holes of mine
+
+The one-char fix worked: "applied: grant 192.0.2.10", element in
+the set, grant step green. What failed was my own drill: it
+requested a revoke and then waited for the fence - without ever
+approving the revoke ask (a revoke without a decision is exactly
+what the product forbids). The drill now finds and approves the
+revoke ask like a human would. And g2.waybar raced the session
+(swaybg up, waybar a second behind): the check gets a bounded
+15 s wait instead of an instant verdict.

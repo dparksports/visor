@@ -112,7 +112,12 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   else
     mark "g2.autostart fail"; FAIL=1
   fi
-  if pgrep -u visor -x waybar >/dev/null 2>&1; then
+  G2W=0
+  for i in $(seq 1 15); do
+    pgrep -u visor -x waybar >/dev/null 2>&1 && { G2W=1; break; }
+    sleep 1
+  done
+  if [ "$G2W" = 1 ]; then
     mark "g2.waybar ok"
   else
     mark "g2.waybar fail"; FAIL=1
@@ -531,8 +536,19 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   [ "$EDIN" = 1 ] || { echo "grant never reached the fence" >> "$EDLOG"; G6ED=1; }
   grep -q 'decision.human' /var/lib/visor/runs/system.journal.jsonl     || { echo "decision not journaled" >> "$EDLOG"; G6ED=1; }
   python3 -c "import json; g=json.load(open('/var/lib/visor/egress-grants.json')); assert '192.0.2.10' in g"     >> "$EDLOG" 2>&1 || { echo "grants file wrong" >> "$EDLOG"; G6ED=1; }
-  # 5. revoke closes it - the same ritual, action reversed
+  # 5. revoke closes it - the SAME ritual, decision included
   su -s /bin/sh -c '/usr/local/bin/visor-egress revoke 192.0.2.10' visor     >> "$EDLOG" 2>&1 || G6ED=1
+  EDRASK=""
+  for i in $(seq 1 15); do
+    EDRASK=$(ls /var/lib/visor/runs/approvals/egress-*.ask.json 2>/dev/null | head -1)
+    [ -n "$EDRASK" ] && [ "$EDRASK" != "$EDASK" ] && break
+    sleep 1
+  done
+  if [ -n "$EDRASK" ] && [ "$EDRASK" != "$EDASK" ]; then
+    python3 /opt/harnessOS/src/harness_cli.py --root /var/lib/visor       approvals decide "$(basename "$EDRASK")" --approve >> "$EDLOG" 2>&1 || G6ED=1
+  else
+    echo "revoke ask never parked" >> "$EDLOG"; G6ED=1
+  fi
   EDGONE=0
   for i in $(seq 1 15); do
     nft list set inet visor agent_egress 2>/dev/null | grep -q '192.0.2.10' || EDGONE=1 && break
