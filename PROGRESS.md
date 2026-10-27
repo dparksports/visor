@@ -1237,3 +1237,25 @@ gzip-compresses the 2.2 GB image under the 2 GiB asset cap, and
 rig_session.sh now fetches the release first, falling back to CI
 artifacts. The gated push for this commit is the gate's second
 run - and the release publishes from what the gate verified.
+
+### Day 9 — VT-activation regression: CLOSED, not reproducible on current builds
+
+The clean experiment the journal owed itself: five product-mode
+boots of the locally built image, snapshot mode, zero keystrokes
+unless a boot failed to show the desktop (then a VT cycle would
+reveal where it hid). Result: 5/5 boots brought the desktop up on
+the primary output by itself, 12.6-18.1 s from QEMU start. No
+chvt, no switch, no stick.
+
+Reading: the regression belonged to the older session design,
+where pam_systemd raced logind for XDG_RUNTIME_DIR and a bad boot
+order left the desktop alive on an unactivated VT. The session
+supervisor that owns its runtime directory, LANG and PATH removed
+the dependency that made activation conditional. The chvt
+workaround is obsolete.
+
+Standing guard, for free: the live-smoke gate already fails any
+boot where the desktop does not appear without human input -
+phase 1 IS the VT-activation regression gate. The probe harness
+(build/session/vt_probe.py, scratch) stays as the reproducer
+pattern if this ever resurfaces.
