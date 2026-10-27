@@ -43,7 +43,7 @@
   "cpu": { "format": "⚙ {usage}%", "interval": 5 },
 
   "memory": {
-    "format": "mem {percent}%",
+    "format": "mem {percentage}%",
     "_comment": "the idle budget is the product; this number stays on the bar"
   },
 
