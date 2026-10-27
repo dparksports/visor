@@ -17,6 +17,32 @@ ExecStartPre=/bin/sh -c '[ -f config.json ] || printf "{}" > config.json; mkdir 
 ExecStart=/usr/bin/python3 /opt/harnessOS/src/harness_cli.py watch
 Restart=always
 RestartSec=2
+# --- the cage (security audit, cheapest high-value cut). The broker
+# keeps root because approved agent commands inherit its power — that is
+# the product — but caged root sheds everything no honest run needs:
+# a writable system, setuid/exec escapes inside approved commands,
+# kernel knobs, foreign address families, exotic syscalls. The g5 gate
+# (admit+execute, deny, SIGKILL mid-run, journal resume) is the witness
+# that the cage fits the work.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/visor
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 
 [Install]
 WantedBy=multi-user.target

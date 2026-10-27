@@ -1061,3 +1061,32 @@ business). Fixed, re-run, green. Also: `--accel` and
 `--monitor-telnet` flags so the exact gate script runs on both the
 Linux runner (kvm:tcg, unix socket) and the Windows rig (whpx:tcg,
 telnet) — one gate, two hosts.
+
+### Day 9 — the broker cage (audit's cheapest high-value cut), witnessed
+
+visOR-broker now runs caged root: ProtectSystem=strict +
+ReadWritePaths=/var/lib/visor, ProtectHome, PrivateTmp, the kernel
+Protect* family, RestrictNamespaces/Realtime/SUIDSGID,
+LockPersonality, RestrictAddressFamilies (unix/inet/netlink —
+netlink because egress grants speak nft), SystemCallFilter
+@system-service, SystemCallArchitectures native, NoNewPrivileges
+(so an approved-but-hostile command cannot exec a setuid escape).
+Root stays — approved agent commands inherit the broker's power,
+that IS the product — but caged root sheds everything no honest
+run needs.
+
+Witness (CI billing-blocked, so the rig ran gate g5's own boot):
+g5.three_beats ok and g5.chain_ok under the full cage — admit+
+execute, deny, SIGKILL mid-run, journal resume — plus egress,
+review, perms (the sudo decide lever still lands), loop, kill;
+zero broker restarts, zero EPERM noise, 203 MiB in use. Two
+markers (g2.loginbin, g6.discover) print only from the newer
+g2check the rig image doesn't carry — graft noted for the next
+pass, not a cage regression.
+
+Also today: CI is hard-blocked on account billing ("payments have
+failed or spending limit needs increasing") — every run since
+15:25Z dies in 4s before any step. The executed runs before that
+were green through ALL gates; only artifact uploads failed (the
+known quota) plus one gallery push race. Billing is the user's
+lever; until it clears, the rig is the witness of record.
