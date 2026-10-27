@@ -59,13 +59,14 @@ def read_ppm(path):
 
 
 def analyze(w, h, px):
-    """-> dict(bar_white_frac, bar_text_px, card_px, card_bbox)"""
+    """-> dict(bar_white_frac, bar_text_px, card_px, card_bbox, blue_left)"""
     # skip the bar's top rows: the 1px style.css border alone reads as
     # "dark" samples and would fake module text (calibration find).
     # Calibrated on real captures at step-2 sampling: blank bar ~66 dark
     # samples (border residue), rendered modules ~314 — threshold 150.
     bar_rows = range(max(0, h - 46), h - 5)
     white = dark = seen = 0
+    blue = 0
     for y in bar_rows:
         for x in range(0, w, 2):
             i = (y * w + x) * 3
@@ -75,6 +76,9 @@ def analyze(w, h, px):
                 white += 1
             elif s < 300:
                 dark += 1
+            # the Start pill: accent #0067c0 lives at the bar's left end
+            if x < 140 and px[i + 2] > px[i] + 40 and px[i + 2] > 80:
+                blue += 1
     card = [(x, y) for y in range(30, h - 80, 2) for x in range(0, w, 2)
             if px[(y * w + x) * 3] + px[(y * w + x) * 3 + 1]
             + px[(y * w + x) * 3 + 2] > 450]
@@ -88,12 +92,18 @@ def analyze(w, h, px):
         "bar_text_px": dark,
         "card_px": len(card) * 4,   # sampled at 1/4 density
         "card_bbox": bbox,
+        "blue_left": blue,
     }
 
 
 def desktop_up(m):
-    """taskbar rendered AND carrying module text (the blank-bar catch)"""
-    return m["bar_white_frac"] > 0.5 and m["bar_text_px"] > 150
+    """taskbar rendered, carrying module text, and the Start pill present.
+    blue_left calibrated on rig captures: the custom/start rename fix
+    reads ~486 step-2 samples at the bar's left end; the broken state
+    reads 0 (the only accent blue was the taskbar's active underline at
+    screen center). Threshold 200."""
+    return (m["bar_white_frac"] > 0.5 and m["bar_text_px"] > 150
+            and m["blue_left"] > 200)
 
 
 def card_shown(m):
@@ -240,6 +250,7 @@ def main():
         card = card_shown(m)
         print(f"[live-smoke] t+{int(time.time() % 100000)} shot {n:02d}: "
               f"bar_white={m['bar_white_frac']:.2f} bar_text={m['bar_text_px']} "
+              f"blue_left={m['blue_left']} "
               f"card_px={m['card_px']} bbox={m['card_bbox']} "
               f"-> desktop={'up' if up else 'waiting'} card={'shown' if card else 'no'}")
         if up and card:

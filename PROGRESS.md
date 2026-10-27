@@ -1090,3 +1090,27 @@ failed or spending limit needs increasing") — every run since
 were green through ALL gates; only artifact uploads failed (the
 known quota) plus one gallery push race. Billing is the user's
 lever; until it clears, the rig is the witness of record.
+
+### Day 9 — the Start button was never rendering (and the menu was fine)
+
+Pixel forensics on the verified capture: the ONLY accent blue in the
+bar was the active taskbar button's underline at screen center — the
+Start pill never painted. The compiled style.css was correct all
+along; the module key was `"custom-start"`, and waybar only treats
+`custom/name` keys as custom modules (our own working chip is
+`custom/visor`). "Start" never rendered; the left text I kept
+measuring was the Agents chip's "Agents: idle". One rename —
+`custom/start` — and the css node lands on #custom-start as
+designed: 1,945 blue pixels at x 4..59 on the rig boot.
+
+The smoke gate now asserts the pill (blue_left > 200 at the bar's
+left end; broken state reads 0, fixed reads ~980 — both directions
+validated on real captures).
+
+The wofi Start-menu live check also closed: Win+Return opens the
+drun menu (51,200 new pixels, centered window with list rows). The
+first "failure" was the harness: QEMU's HMP key name for Enter is
+`ret` — an invalid `sendkey meta_l-Return` is silently dropped, and
+my monitor driver swallowed the error. The menu worked all along;
+entry-name OCR was not attempted (the g6.discover gate asserts the
+.desktop set structurally in CI).

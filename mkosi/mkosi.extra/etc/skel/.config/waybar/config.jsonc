@@ -7,7 +7,7 @@
   "margin": "0",
   "fixed-center": true,
 
-  "modules-left": ["custom-start", "custom/visor"],
+  "modules-left": ["custom/start", "custom/visor"],
   "modules-center": ["wlr/taskbar"],
   "modules-right": ["tray", "pulseaudio", "network", "cpu", "memory", "clock"],
 
@@ -18,7 +18,7 @@
     "on-click": "foot /usr/local/bin/visor-agent-panel"
   },
 
-  "custom-start": {
+  "custom/start": {
     "format": "Start",
     "tooltip": false,
     "on-click": "/usr/bin/wofi --show drun"
