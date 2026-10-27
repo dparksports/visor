@@ -46,6 +46,11 @@ cat <<'WELCOME'
 WELCOME
 
 # consume ONE keypress (any key), then mark seen — the label says
-# "press q", but any single key closes the card, so make the code honest
+# "press q", but any single key closes the card, so make the code honest.
+# The drain loop first: foot (like every modern terminal) fires a burst of
+# escape-sequence queries at the program on connect, and a bare
+# `read -rsn1` eats that first ESC and closes the card unseen (rig find —
+# the card flashed and vanished for three straight verification boots).
+while IFS= read -rsn1 -t 0.25 _ </dev/tty; do :; done
 IFS= read -rsn1 _ </dev/tty
 : > "$MARKER"
