@@ -6,6 +6,8 @@ exec > /dev/console 2>&1
 if ! id visor >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G audio,video,input,users visor
 fi
+# egressd binds this spool writable (its unit must find it here)
+install -d -o visor -g visor -m 700 /home/visor/.local/state/visor/egress-requests 2>/dev/null || true
 # Product-mode decision lever: sudo refuses sudoers.d files that are not
 # mode 0440 (mkosi packs 0644 from git). Enforced every boot, after which
 # the desktop user can raise exactly `visor-agent-panel --decide *`.

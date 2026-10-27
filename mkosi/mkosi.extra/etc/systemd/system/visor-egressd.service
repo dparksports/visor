@@ -16,6 +16,10 @@ RestartSec=2
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
+# the one home path the daemon must WRITE: consuming a spool request
+# removes the file. BindPaths re-writables exactly this directory
+# (firstboot creates it; the client may recreate it as the user).
+BindPaths=/home/visor/.local/state/visor/egress-requests
 ReadWritePaths=/var/lib/visor
 PrivateTmp=yes
 ProtectKernelTunables=yes

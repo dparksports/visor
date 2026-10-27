@@ -24,8 +24,12 @@ case "$cmd" in
     reason=${*:-owner request}
     mkdir -p "$SPOOL"
     ts=$(date +%s%N)
+    # map explicitly: ${cmd#?} stripped ONE letter (request -> "equest"),
+    # the daemon matched neither grant nor revoke and idempotently
+    # deleted instead of adding - the empty-set-with-success find
+    case "$cmd" in request) act=grant ;; revoke) act=revoke ;; esac
     printf '{"action":"%s","dest":"%s","reason":"%s","user":"%s"}\n' \
-      "${cmd#?}" "$dest" "$reason" "${USER:-visor}" > "$SPOOL/$ts.json"
+      "$act" "$dest" "$reason" "${USER:-visor}" > "$SPOOL/$ts.json"
     echo "requested $cmd for $dest - it now waits in the approval panel (Win+K)"
     ;;
   grants)

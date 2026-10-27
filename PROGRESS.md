@@ -1360,3 +1360,21 @@ exceptions to failed-applies (logged, retried), and the whole
 tail pass is survivor-proof. The gate also dumps the daemon's
 own log, the live nft set, and pending state on any failure -
 round 6's evidence names the image-side culprit in one boot.
+
+### Day 9 — egressd round 6: the empty set with a success code (a one-char bug)
+
+The evidence dump ended the guessing: the set was EMPTY while the
+daemon logged "applied". The cage experiment exonerated systemd
+entirely - nft inside the identical sandbox properties lands the
+element fine. The culprit was my own client: "${cmd#?}" strips
+ONE character, so request became "equest"; the daemon matched
+neither grant nor revoke, fell to the del branch, whose idempotent
+no-op on an empty set returns 0 - success codes around an empty
+set, exactly what every log showed. Actions are mapped explicitly
+now (request -> grant, revoke -> revoke).
+
+The spool consumption got its real fix in the same round:
+BindPaths re-writables exactly the egress-requests directory
+inside ProtectHome=read-only (firstboot creates it; the client may
+recreate it), so a consumed request is REMOVED instead of re-
+parking forever.
