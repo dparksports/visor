@@ -1,0 +1,101 @@
+#!/bin/sh
+# wsl_setup.sh — turn the staged WSL2 install into the local-CI builder.
+# Runs on the WINDOWS side (Git Bash), after the post-install reboot.
+# Idempotent: safe to re-run; each phase skips when already done.
+#
+# Prereqs (staged before the reboot, see PROGRESS Day 9):
+#   - WSL2 framework installed (wsl --version works)
+#   - build/wsl/debian-trixie.tar.gz   (docker library/debian:trixie layer)
+#   - %UserProfile%\.wslconfig         (6GB/4cpu caps so the rig never starves)
+#
+# Usage:  scripts/wsl_setup.sh [repo-path]     (default: this checkout)
+set -u
+cd "$(dirname "$0")/.."
+REPO=$(cd "${1:-$(pwd)}" && pwd)
+DIST=visor-ci
+VMDIR="C:\\wsl\\$DIST"
+ROOTFS="build/wsl/debian-trixie.tar.gz"
+
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"
+
+wslv=$(wsl.exe --version 2>/dev/null | tr -d '\0' | head -1)
+echo "wsl: $wslv"
+[ -n "$wslv" ] || { echo "WSL not installed yet - run the install + reboot first" >&2; exit 2; }
+
+# 0. drop the default distro if the plain installer laid one down; it was
+#    never launched, so its username wizard never ran (unregister is clean)
+wsl.exe --list --quiet 2>/dev/null | tr -d '\0\r' | grep -qxi ubuntu \
+  && { echo "unregistering never-launched default Ubuntu"; wsl.exe --unregister Ubuntu; }
+
+# 1. import the builder distro as root (no OOBE, no Store)
+if ! wsl.exe --list --quiet 2>/dev/null | tr -d '\0\r' | grep -qxi "$DIST"; then
+  [ -f "$ROOTFS" ] || { echo "missing $ROOTFS (see PROGRESS for how it was fetched)" >&2; exit 2; }
+  mkdir -p "/c/wsl/$DIST"
+  WROOTFS=$(cygpath -w "$ROOTFS")
+  wsl.exe --import "$DIST" "$VMDIR" "$WROOTFS" --version 2 \
+    || { echo "import failed" >&2; exit 2; }
+  echo "imported $DIST"
+fi
+
+run() { wsl.exe -d "$DIST" -u root -e sh -c "$1"; }
+
+# 2. systemd on (mkosi's world needs it); applied on next VM start
+if ! run 'grep -q "\[boot\]" /etc/wsl.conf 2>/dev/null'; then
+  CFG=$(printf '[boot]\nsystemd=true\n\n[automount]\noptions=metadata\n' | base64 -w0)
+  run "echo $CFG | base64 -d > /etc/wsl.conf" || exit 2
+  wsl.exe --terminate "$DIST"; sleep 2
+  echo "wsl.conf: systemd enabled"
+fi
+
+# 3. the CI build environment (visor.yml's appliance-image package list)
+if ! run 'command -v mkosi >/dev/null 2>&1'; then
+  run 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq' || exit 2
+  run 'export DEBIAN_FRONTEND=noninteractive; apt-get install -y -qq mkosi ovmf qemu-utils git ca-certificates' || exit 2
+  # per-package installs (same atomicity rule as CI: names drift by release)
+  for p in systemd-boot-efi systemd-ukify ukify; do
+    run "export DEBIAN_FRONTEND=noninteractive; apt-get install -y -qq $p" || true
+  done
+  echo "packages installed"
+fi
+echo "mkosi: $(run 'mkosi --version 2>/dev/null | head -1')"
+
+# 4. the repo, cloned into the VM's own filesystem (drvfs is too slow and
+#    too semantically weird for builds). Re-pull on re-run keeps it fresh.
+run "[ -d /root/visor/.git ] || git clone /mnt/c$REPO /root/visor" || exit 2
+run "cd /root/visor && git remote set-url origin /mnt/c$REPO && git fetch -q origin && git reset -q --hard origin/main" || exit 2
+echo "repo synced into $DIST"
+
+# 5. build the appliance image (the CI choreography: exec bits, service
+#    enablement, firstboot mask, then mkosi). Log inside the VM, copied out.
+run 'cd /root/visor && sh -c "
+  chmod +x mkosi/mkosi.extra/usr/local/sbin/*.sh mkosi/mkosi.extra/usr/local/bin/* >/dev/null 2>&1
+  chmod +x mkosi/mkosi.extra/etc/skel/.local/bin/* mkosi/mkosi.extra/etc/skel/.config/waybar/visor-module.sh mkosi/mkosi.extra/etc/skel/.config/visor/waybar-style.py
+  W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
+  mkdir -p \$W
+  ln -sf ../visor-g2check.service  \$W/visor-g2check.service
+  ln -sf ../visor-firstboot.service \$W/visor-firstboot.service
+  ln -sf ../visor-broker.service    \$W/visor-broker.service
+  ln -sf /usr/lib/systemd/system/nftables.service \$W/nftables.service
+  ln -sf /dev/null mkosi/mkosi.extra/etc/systemd/system/systemd-firstboot.service
+  cd mkosi && mkosi --debug 2>&1 | tee ../build-mkosi.log
+"' || { echo "MKOSI BUILD FAILED - see below"; run 'tail -40 /root/visor/build-mkosi.log'; exit 1; }
+echo "image built"
+
+# 6. extract kernel + initrd (same chroot dance as CI) and copy everything
+#    out to the Windows side. NEVER overwrite the rig's grafted image:
+#    the locally built artifacts land beside it until consciously switched.
+run 'cd /root/visor/mkosi && sh -c "
+  IMG=visor-g2.img
+  LOOP=\$(losetup -Pf --show \$IMG)
+  mkdir -p /mnt/visor && mount \${LOOP}p1 /mnt/visor
+  mount -t proc proc /mnt/visor/proc; mount -t sysfs sys /mnt/visor/sys; mount -o bind /dev /mnt/visor/dev
+  chroot /mnt/visor /usr/sbin/update-initramfs -c -k all
+  umount /mnt/visor/dev /mnt/visor/sys /mnt/visor/proc /mnt/visor; losetup -d \$LOOP
+  cp /mnt/visor/boot/vmlinuz-* /root/local-vmlinuz 2>/dev/null || cp /root/visor/mkosi/image/boot/vmlinuz-* /root/local-vmlinuz
+  true
+"' || echo "kernel extraction: chroot path failed (loop devices?) - inspect manually"
+run 'ls -la /mnt/visor/boot/vmlinuz-* /mnt/visor/boot/initrd.img-* 2>/dev/null | tail -2 || true'
+run "mkdir -p /mnt/c$REPO/build/session && cd /root/visor/mkosi && cp visor-g2.img /mnt/c$REPO/build/session/local-visor-g2.img && cp /root/local-vmlinuz /mnt/c$REPO/build/session/local-vmlinuz && cp /mnt/visor/boot/initrd.img-* /mnt/c$REPO/build/session/local-initrd" \
+  || echo "artifact copy-out incomplete"
+echo "artifacts: build/session/local-visor-g2.img, local-vmlinuz, local-initrd"
+echo "WSL SETUP: DONE"

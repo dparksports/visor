@@ -1140,3 +1140,29 @@ Graft ritual updated: pack with --owner=0 --group=0 (or extract
 serial fence. Two harness lessons on the pile today: QEMU's HMP
 key name for Enter is `ret` (invalid names drop silently), and
 /tmp does not survive a reboot when you need evidence to.
+
+### Day 9 — local CI, phase 1: the WSL2 builder (staged, one reboot out)
+
+Actions is billing-blocked, so the build leg moves to the machine:
+this Windows host now carries WSL2 (framework installed elevated,
+Default Version 2) awaiting its one required reboot. Everything
+else was staged before the reboot so "resume" is one command:
+
+- build/wsl/debian-trixie.tar.gz - the official docker
+  library/debian:trixie rootfs layer (47 MB, gzip+tar verified),
+  pulled straight from the Docker registry after two GitHub raw
+  404s (debuerreotype moved its tarballs into an OCI layout)
+- %UserProfile%\.wslconfig - 6 GB / 4 cpu cap so the always-on
+  WSL VM cannot starve the WHPX QEMU gate boots
+- scripts/wsl_setup.sh - the idempotent post-reboot setup: import
+  the rootfs as root (no Store, no OOBE, and the installer's
+  default Ubuntu is unregistered before it ever launches), enable
+  systemd, install visor.yml's exact appliance-image package
+  list, clone the repo into the VM's own ext4 (drvfs is too slow
+  and too weird for mkosi), run the CI build choreography, and
+  copy the image + kernel + initrd out as build/session/local-*
+  (never over the rig's grafted image - that state is
+  irreplaceable until CI builds it fresh).
+
+Seams paid: one UAC click, one reboot (ends the session that ran
+the install). Everything after the reboot is autonomous.
