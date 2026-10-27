@@ -1307,3 +1307,17 @@ next gated push rebuilds for real. Two stale-artifact classes in
 one day - both caught by the gate, both born local-only. The
 pattern is named now: a local pipeline's caches are state that
 must be forced or hashed, never trusted.
+
+### Day 9 — egressd round 2: the ordering cycle (a ghost from the journal)
+
+The rebuilt image ran the drill and failed on step one: the unit
+never started - systemd had found and broken an ordering cycle
+(multi-user -> egressd -> broker -> multi-user), deleting
+egressd's start job. The broker's own After=multi-user.target is
+the pre-existing pattern that old VT-era cycle shared; anything
+ordering AFTER the broker re-creates it. The daemon needs no
+ordering at all (it makes its own dirs and waits for the
+journal), so the unit now has none. Hook semantics tightened in
+the same breath: BUILT_COMMIT is written only after the VERIFY
+passes - a failed verify forces a rebuild next push instead of
+blessing a stale artifact.

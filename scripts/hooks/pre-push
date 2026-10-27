@@ -30,8 +30,10 @@ HEADSHA=$(git rev-parse HEAD)
 if [ "$BUILT" != "$HEADSHA" ]; then
   echo "pre-push: building (tree changed since $BUILT)"
   sh scripts/wsl_setup.sh || { echo "pre-push: BUILD FAILED - push blocked"; exit 1; }
-  git rev-parse HEAD > build/wsl/BUILT_COMMIT
 fi
 sh scripts/local_verify.sh local || { echo "pre-push: VERIFY FAILED - push blocked"; exit 1; }
+# the marker means BUILT AND VERIFIED - written only after the witness,
+# so a failed verify forces a rebuild next time (stale-image lesson #2)
+git rev-parse HEAD > build/wsl/BUILT_COMMIT
 echo "pre-push: local CI green - pushing"
 exit 0

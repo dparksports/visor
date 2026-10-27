@@ -1,7 +1,9 @@
 [Unit]
+# no After= ordering: anything here would re-create the
+# multi-user -> egressd -> broker -> multi-user cycle systemd broke at
+# first boot. The daemon is order-independent: it creates the approvals
+# dir itself and waits for the journal to exist.
 Description=visorOS egress grant daemon (fence hands; decisions stay human)
-After=visor-broker.service nftables.service
-Wants=nftables.service
 
 [Service]
 Type=simple
