@@ -21,7 +21,7 @@
   <keyboard>
     <default />
     <!-- Windows muscle memory -->
-    <keybind key="W-Return"><action name="Execute" command="wofi --show drun"/></keybind>
+    <keybind key="W-Return"><action name="Execute" command="/usr/bin/wofi --show drun"/></keybind>
     <keybind key="A-Tab"><action name="NextWindow"/></keybind>
     <keybind key="A-S-Tab"><action name="PreviousWindow"/></keybind>
     <keybind key="W-d"><action name="ToggleShowDesktop"/></keybind>

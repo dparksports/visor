@@ -1,0 +1,13 @@
+#!/bin/sh
+# visor-screenshot — the W-S-s keybind. One full-screen grab into
+# ~/Pictures (grim speaks wlr-screencopy, which labwc implements).
+# No dialogs, no notification daemon: the file is the interface.
+set -eu
+DIR="$HOME/Pictures"
+mkdir -p "$DIR" "$HOME/.local/state/visor"
+OUT="$DIR/shot-$(date +%Y%m%d-%H%M%S).png"
+if grim "$OUT" 2>"$HOME/.local/state/visor/screenshot.log"; then
+  exit 0
+fi
+echo "grim failed at $(date)" >> "$HOME/.local/state/visor/screenshot.log"
+exit 1
