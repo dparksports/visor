@@ -1,12 +1,8 @@
-* text=auto
-*.sh text eol=lf
-*.nft text eol=lf
-*.py text eol=lf
-*.xml text eol=lf
-*.json text eol=lf
-*.jsonc text eol=lf
-*.conf text eol=lf
-*.toml text eol=lf
-*.yml text eol=lf
-*.rs text eol=lf
-*.md text eol=lf
+# everything the image builds must be LF — a Windows rebase re-checked
+# these out as CRLF, grafted scripts carried "#!/bin/bash\r" shebangs,
+# and execve returned ENOENT (foot: "failed to execute").
+* text=auto eol=lf
+*.png binary
+*.pyc binary
+*.img binary
+*.gz binary
