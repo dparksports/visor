@@ -1259,3 +1259,12 @@ boot where the desktop does not appear without human input -
 phase 1 IS the VT-activation regression gate. The probe harness
 (build/session/vt_probe.py, scratch) stays as the reproducer
 pattern if this ever resurfaces.
+
+### Day 9 — rig release-fetch live test: GREEN
+
+build/session assets cleared; rig_session.sh up fetched rig-latest
+(image.gz 642 MiB + kernel + initrd), assembled, booted, and the
+desktop came up on the release image (bar 0.94, modules 1207,
+Start pill 980, welcome card at full extent) before a clean ACPI
+powerdown. The quota-immune channel is the rig's primary fetch
+path now; CI artifacts remain the fallback.
