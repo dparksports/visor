@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/bin/bash
 # visor-welcome — the one-time first-run card (plain words, no jargon).
 # Shown once per user by labwc autostart; the marker lands when this
 # window closes. Read-only: it explains, it never asks anything.
@@ -45,6 +45,7 @@ cat <<'WELCOME'
   Press q to close. You will not see this card again.
 WELCOME
 
-# consume one keypress, then mark seen
-IFS= read -r _ </dev/tty
+# consume ONE keypress (any key), then mark seen — the label says
+# "press q", but any single key closes the card, so make the code honest
+IFS= read -rsn1 _ </dev/tty
 : > "$MARKER"
