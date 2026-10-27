@@ -1114,3 +1114,29 @@ first "failure" was the harness: QEMU's HMP key name for Enter is
 my monitor driver swallowed the error. The menu worked all along;
 entry-name OCR was not attempted (the g6.discover gate asserts the
 .desktop set structurally in CI).
+
+### Day 9 — the graft ritual shipped Windows uid/gid into the image
+
+The screenshot iteration's live check refused to pass for four
+boots: the keybind fired (proven by binding wofi to the same slot —
+51k px), the script ran (proven manually), and it still died
+silently. The manual run finally said it out loud: `mkdir
+/home/visor/Pictures: Permission denied` — as visor, in its own
+home. `ls -ld` showed why: /home, /home/visor, .config and .local
+were owned by uid 197609 gid 197121 — the WINDOWS host ids from
+Git Bash tar. Root-mode extraction restored the staging tree's
+ownership verbatim. Everything pre-existing kept working (dirs the
+guest had made earlier were still visor-owned), which masked the
+damage — including a per-session style.css compile that has been
+silently failing, covered by a good stale copy.
+
+Repaired in-image (chown -R), write-probed, and the iteration then
+closed green: W-S-s → visor-screenshot → grim → a real 10,077-byte
+PNG in ~/Pictures (the first attempt read 0 bytes — the VM was
+killed mid-write; 20 s settle lands it whole).
+
+Graft ritual updated: pack with --owner=0 --group=0 (or extract
+--no-same-owner) and chown after — never trust host ids across the
+serial fence. Two harness lessons on the pile today: QEMU's HMP
+key name for Enter is `ret` (invalid names drop silently), and
+/tmp does not survive a reboot when you need evidence to.
