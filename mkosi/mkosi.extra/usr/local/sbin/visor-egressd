@@ -116,8 +116,7 @@ def _tail_decisions():
     # advance only past COMPLETE lines: a read that lands mid-append gets
     # a partial tail, and skipping it as noise would swallow those bytes
     # forever (the offset:6006 find - decision read, never matched)
-    end = chunk.rfind("
-") + 1
+    end = chunk.rfind("\n") + 1
     if end == 0:
         return                      # no complete line yet; retry next pass
     new_off = off + end
