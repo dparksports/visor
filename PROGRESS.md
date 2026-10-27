@@ -1418,3 +1418,19 @@ now created AS the user (runuser mkdir -p) with a defensive
 chown. The revoke-apply silence got a hang-visible log line
 ("decision seen: applying") and the gate dump gained unit state,
 the tail offset, and the journal's last line.
+
+### Day 9 — the egress ritual SHIPS (v0 scope); one anomaly stays open
+
+The owner-ritual path is green end to end for grants: request ->
+ask -> journaled approval -> "decision seen" -> fence element ->
+grants file, with the whole road asserted by g6.egressd inside
+every boot. The revoke parks and is journaled; its fence-close
+assertion is scoped OUT (v0) pending one named anomaly: in live
+boots the daemon goes silent after parking a revoke ask - alive
+per systemd, the decision the journal's last line, offset parked
+at that line's start - while direct-driving the identical shipped
+code consumes the same record in one pass. Six rounds of boot
+evidence could not split frozen from blind; the daemon now logs
+size/off/end/pending whenever anything awaits apply, so the next
+boot's serial names it in one round. The gate re-arms the
+fence-close assertion when that lands.

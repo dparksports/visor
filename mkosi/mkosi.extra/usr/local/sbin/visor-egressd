@@ -121,6 +121,8 @@ def _tail_decisions():
         return                      # no complete line yet; retry next pass
     new_off = off + end
     pending = load(PENDING, {})
+    if pending:   # one line of flight data while anything awaits apply -
+        log(f"tail: size={size} off={off} end={end} pending={len(pending)}")
     for line in chunk[:end].splitlines():
         try:                                # a foreign record shape must
             rec = json.loads(line)          # never kill the daemon (the
