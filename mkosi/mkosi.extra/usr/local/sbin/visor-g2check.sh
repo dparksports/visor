@@ -575,6 +575,9 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
     echo "--- pending ---" >> "$EDLOG"
     cat /var/lib/visor/egress-pending.json >> "$EDLOG" 2>&1 || true
   fi
+  # flight data lands on the console ALWAYS (success included): the
+  # revoke anomaly's next symptom shows itself in this tail either way
+  tail -n 10 /var/lib/visor/egressd.log > /dev/console 2>&1 || true
   if [ "$G6ED" = 0 ]; then
     mark "g6.egressd ok"
   else
