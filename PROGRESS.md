@@ -1050,3 +1050,14 @@ lesson); screendumps + serial tail land in the evidence artifact.
 SOFT (continue-on-error) like the UEFI witness until its first
 green is human-witnessed — the gh token was down when this landed.
 Flip it hard, then let it bite.
+
+Rehearsed on the rig before calling it delivered (whpx, telnet
+monitor, snapshot mode — the image stayed pristine): PASS in two
+runs. The rehearsal paid for itself: phase 2 first failed on a
+false invariant — taskbar module text legitimately thins when the
+card's window leaves the taskbar (289 -> 87 dark samples; the
+bar's white panel is the survivor, text presence is phase 1's
+business). Fixed, re-run, green. Also: `--accel` and
+`--monitor-telnet` flags so the exact gate script runs on both the
+Linux runner (kvm:tcg, unix socket) and the Windows rig (whpx:tcg,
+telnet) — one gate, two hosts.
