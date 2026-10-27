@@ -1346,3 +1346,17 @@ chmod now covers sbin/* at both build sites, and the exec bit is
 set in the git index itself (100755) so no checkout can lose it.
 Round 3's parser hardening stays - a consumer of a foreign
 journal should assume nothing either way.
+
+### Day 9 — egressd round 5: the road works to the last meter; seal the daemon
+
+The exec fix landed: service runs, and the drill now walks the
+whole ritual - client request, ask parked, decision journaled
+(approved: True) - and dies only at the fence: "grant never
+reached the fence." The VM repro (fabricated journal, seeded
+pending, caged run) caught the structural bug outright: any
+exception in the apply path killed the daemon outright - the
+hardening had covered only the parser. fence() now converts
+exceptions to failed-applies (logged, retried), and the whole
+tail pass is survivor-proof. The gate also dumps the daemon's
+own log, the live nft set, and pending state on any failure -
+round 6's evidence names the image-side culprit in one boot.

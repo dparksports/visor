@@ -542,6 +542,15 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   # reset fence state: the gate leaves the set as empty as it found it
   /usr/local/sbin/visor-egress.sh del 192.0.2.10 >> "$EDLOG" 2>&1 || true
   rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null
+  # evidence completeness: the daemon's own log + live set state
+  if [ "$G6ED" = 1 ]; then
+    echo "--- egressd.log ---" >> "$EDLOG"
+    tail -n 15 /var/lib/visor/egressd.log >> "$EDLOG" 2>&1 || true
+    echo "--- nft set ---" >> "$EDLOG"
+    nft list set inet visor agent_egress >> "$EDLOG" 2>&1 || true
+    echo "--- pending ---" >> "$EDLOG"
+    cat /var/lib/visor/egress-pending.json >> "$EDLOG" 2>&1 || true
+  fi
   if [ "$G6ED" = 0 ]; then
     mark "g6.egressd ok"
   else
