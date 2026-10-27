@@ -1204,3 +1204,13 @@ one; the locally-built local-visor-g2.img is the verified
 artifact going forward. CI on GitHub remains the delivery
 channel once billing clears - local CI is the witness of record
 until then.
+
+### Day 9 — the local gate sits in front of main now
+
+scripts/hooks/pre-push (installed by scripts/install_hooks.sh into
+.git/hooks): pushes to main run the local CI gate - docs-only
+diffs pass free, a changed tree rebuilds via wsl_setup.sh (fresh-
+ness tracked in build/wsl/BUILT_COMMIT), and local_verify.sh must
+be green before the push leaves the machine. VISOR_SKIP_VERIFY=1
+is the explicit, journaled bypass. The first gated push is this
+very commit - the hook exercised itself.
