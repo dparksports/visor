@@ -2,7 +2,7 @@
 Type=Application
 Name=Windows Setup
 Comment=Set up a fenced Windows VM (bring your own license)
-Exec=foot visor-vm-wizard
+Exec=foot /usr/local/bin/visor-vm-wizard
 Icon=utilities-terminal
 Categories=System;Utility;
 Terminal=false

@@ -2,7 +2,7 @@
 Type=Application
 Name=Agent Hub
 Comment=Assistant dashboard: status, grants, stop
-Exec=foot visor-agent-hub
+Exec=foot /usr/local/bin/visor-agent-hub
 Icon=utilities-terminal
 Categories=System;Utility;
 Terminal=false

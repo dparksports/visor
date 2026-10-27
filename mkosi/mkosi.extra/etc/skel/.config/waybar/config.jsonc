@@ -15,13 +15,13 @@
     "exec": "$HOME/.config/waybar/visor-module.sh",
     "interval": 5,
     "return-type": "json",
-    "on-click": "foot visor-agent-panel"
+    "on-click": "foot /usr/local/bin/visor-agent-panel"
   },
 
   "custom-start": {
     "format": "Start",
     "tooltip": false,
-    "on-click": "wofi --show drun"
+    "on-click": "/usr/bin/wofi --show drun"
   },
 
   "wlr/taskbar": {
@@ -52,6 +52,6 @@
   "pulseaudio": {
     "format": "{volume}% {icon}",
     "format-muted": "🔇",
-    "on-click": "pavucontrol"
+    "on-click": "/usr/bin/pavucontrol"
   }
 }

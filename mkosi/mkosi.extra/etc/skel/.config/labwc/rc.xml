@@ -30,19 +30,19 @@
     <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>
     <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
     <!-- Win+K: attach intent to the focused object — ask an agent (G5) -->
-    <keybind key="W-k"><action name="Execute" command="foot visor-agent-panel"/></keybind>
+    <keybind key="W-k"><action name="Execute" command="foot /usr/local/bin/visor-agent-panel"/></keybind>
     <!-- Win+H: Agent Hub — status, grants, kill lever (G6) -->
-    <keybind key="W-h"><action name="Execute" command="foot visor-agent-hub"/></keybind>
+    <keybind key="W-h"><action name="Execute" command="foot /usr/local/bin/visor-agent-hub"/></keybind>
     <!-- Win+A: agent store — the governed registry (G6) -->
-    <keybind key="W-a"><action name="Execute" command="foot visor-store"/></keybind>
+    <keybind key="W-a"><action name="Execute" command="foot /usr/local/bin/visor-store"/></keybind>
     <!-- Win+V: Windows VM wizard — fenced, bring-your-own-ISO (G4) -->
-    <keybind key="W-v"><action name="Execute" command="foot visor-vm-wizard"/></keybind>
+    <keybind key="W-v"><action name="Execute" command="foot /usr/local/bin/visor-vm-wizard"/></keybind>
     <!-- Win+C: consent — what this run was granted at start (G6) -->
-    <keybind key="W-c"><action name="Execute" command="foot visor-consent"/></keybind>
+    <keybind key="W-c"><action name="Execute" command="foot /usr/local/bin/visor-consent"/></keybind>
     <!-- Win+T: Timeline — the run journal as a scrub axis (G6) -->
-    <keybind key="W-t"><action name="Execute" command="foot visor-timeline"/></keybind>
+    <keybind key="W-t"><action name="Execute" command="foot /usr/local/bin/visor-timeline"/></keybind>
     <!-- Win+Shift+S: region screenshot (agent replay clips come from here) -->
-    <keybind key="W-S-s"><action name="Execute" command="visor-screenshot"/></keybind>
+    <keybind key="W-S-s"><action name="Execute" command="/usr/local/bin/visor-screenshot"/></keybind>
   </keyboard>
 
   <snapping>

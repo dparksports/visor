@@ -947,3 +947,40 @@ unverified tonight (gh token expired mid-round, second time — re-auth
 and check before the next push). Next session: root-cause VT
 activation; verify the CI run; the Start-menu entries are untested
 live (wofi listing) — one injected meta_l-Return screendump away.
+
+### Day 8 — "not seeing a welcome card": three stacked causes, all live-path
+
+The user's report was accurate on every count. Pixel-decoding the
+screendumps (the card was NOT there) plus graft-boot log reads found
+three stacked causes, none of which CI can see:
+
+1. THE MARKER PERSISTED. `up --persist` boots the image RW, so the
+   first verification boot's stray-Enter close wrote welcome-seen
+   INTO the image; every later boot correctly skipped the card.
+   Cleared by graft; also learned: verification boots must not close
+   the card (screendump only, no keystrokes) or the image is dirty
+   again.
+2. THE RIG IMAGE WAS STALE. The artifact quota blocked re-fetch, so
+   the image predated the waybar fixes: `memory: argument not found`
+   every 30s and a blank white bar (one bad module config silenced
+   the whole bar). Grafted repo HEAD's agent surface over serial.
+   First graft shipped configs to /home/.config (staging tree missed
+   the visor/ level) — the verification boot caught it (bar had
+   module text but the memory error persisted); re-grafted to
+   /home/visor/.config and removed the stray.
+3. foot COULD NOT EXEC visor-welcome. session.log:
+   `err: slave.c:508: visor-welcome: failed to execute: No such file
+   or directory` — the autologin environment reached foot without
+   /usr/local/bin on PATH (su -l shows the right PATH, so the
+   autologin path diverges somewhere; /usr/bin tools ran fine).
+   Fix is environmental hygiene, not diagnosis of login(1):
+   visor-session now exports PATH explicitly, and every Exec site
+   (autostart, six keybinds, waybar on-click, six .desktop files)
+   uses absolute paths. Path lookup cannot fail again.
+
+Also decoded from the first screendump: the earlier "chvt 2 reveals
+the desktop" workaround was misread — the desktop lives on tty1;
+switching to tty2 spawns an autovt getty (the "localhost login:"
+that greeted the first screendump). The VT-activation regression
+entry above keeps its root-cause todo; today's boots needed no
+workaround at all (the desktop was on the VGA from session start).

@@ -2,7 +2,7 @@
 Type=Application
 Name=Agent Store
 Comment=Installed assistant skills
-Exec=foot visor-store
+Exec=foot /usr/local/bin/visor-store
 Icon=utilities-terminal
 Categories=System;Utility;
 Terminal=false

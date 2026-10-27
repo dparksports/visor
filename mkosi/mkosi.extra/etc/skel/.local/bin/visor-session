@@ -15,6 +15,11 @@ mkdir -p "$HOME/.local/state/visor"
 # desktop is UTF-8 and C.UTF-8 ships in glibc (no locale-gen needed)
 export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
+# same rule for PATH: the autologin path proved it can arrive without
+# /usr/local/bin (foot could not exec visor-welcome while /usr/bin tools
+# ran fine), and every agent surface lives there. The session states it
+# outright instead of trusting the shell that launched it.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 XDG_RUNTIME_DIR="$HOME/.local/run"
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"

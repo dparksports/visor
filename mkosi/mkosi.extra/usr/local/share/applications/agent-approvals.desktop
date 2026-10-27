@@ -2,7 +2,7 @@
 Type=Application
 Name=Agent Approvals
 Comment=Review what the assistants ask permission for
-Exec=foot visor-agent-panel
+Exec=foot /usr/local/bin/visor-agent-panel
 Icon=utilities-terminal
 Categories=System;Utility;
 Terminal=false
