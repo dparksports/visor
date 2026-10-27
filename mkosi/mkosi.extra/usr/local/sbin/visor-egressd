@@ -166,7 +166,12 @@ def main():
     while True:
         park_asks()
         tail_decisions()
-        time.sleep(2)
+        # adaptive cadence (the flight-data find): the 2 s idle sleep
+        # stretches to 5-10 s under the gate's bursty CPU load and a
+        # waiting decision outlives the watcher's window. When work is
+        # pending, poll like it matters.
+        pending = load(PENDING, {})
+        time.sleep(0.25 if pending else 2)
 
 
 if __name__ == "__main__":

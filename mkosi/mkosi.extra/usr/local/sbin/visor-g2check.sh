@@ -554,12 +554,17 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   else
     echo "revoke ask never parked" >> "$EDLOG"; G6ED=1
   fi
-  # v0 scope (see PROGRESS): grant applies end-to-end (proven); the
-  # revoke is asserted to PARK and be JOURNALED - the fence-close
-  # assertion returns once the live-boot reader anomaly is named
-  # (daemon alive, decision journaled, offset parked at the line start;
-  # direct-drive of the same code consumes it in one pass).
   grep -qF "$(basename "$EDRASK")" /var/lib/visor/runs/system.journal.jsonl     || { echo "revoke decision not journaled" >> "$EDLOG"; G6ED=1; }
+  # fence-close re-armed: the anomaly was CPU starvation (flight data
+  # showed 2 s idle sleeps stretching to 10 s under gate load) - the
+  # daemon now polls at 4 Hz while anything is pending, and the window
+  # tolerates a loaded guest
+  EDGONE=0
+  for i in $(seq 1 30); do
+    nft list set inet visor agent_egress 2>/dev/null | grep -q '192.0.2.10' || { EDGONE=1; break; }
+    sleep 1
+  done
+  [ "$EDGONE" = 1 ] || { echo "revoke never reached the fence" >> "$EDLOG"; G6ED=1; }
   # reset fence state: the gate leaves the set as empty as it found it
   /usr/local/sbin/visor-egress.sh del 192.0.2.10 >> "$EDLOG" 2>&1 || true
   rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null
