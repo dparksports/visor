@@ -121,6 +121,11 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
     mark "g2.waybar ok"
   else
     mark "g2.waybar fail"; FAIL=1
+    echo "--- session.log tail ---" > /dev/console 2>&1 || true
+    tail -n 12 /home/visor/.local/state/visor/session.log > /dev/console 2>&1 || true
+    echo "--- state dir ---" > /dev/console 2>&1 || true
+    ls -la /home/visor/.local/state/visor/ > /dev/console 2>&1 || true
+    ls -la /home/visor/.local/ > /dev/console 2>&1 || true
   fi
   tail -5 /home/visor/.local/state/visor/waybar.log > /dev/console 2>&1 || true
   # desktop evidence: what the session actually shows, as a PNG — grim over
@@ -540,7 +545,7 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   su -s /bin/sh -c '/usr/local/bin/visor-egress revoke 192.0.2.10' visor     >> "$EDLOG" 2>&1 || G6ED=1
   EDRASK=""
   for i in $(seq 1 15); do
-    EDRASK=$(ls /var/lib/visor/runs/approvals/egress-*.ask.json 2>/dev/null | head -1)
+    EDRASK=$(ls -t /var/lib/visor/runs/approvals/egress-*.ask.json 2>/dev/null | head -1)
     [ -n "$EDRASK" ] && [ "$EDRASK" != "$EDASK" ] && break
     sleep 1
   done

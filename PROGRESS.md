@@ -1389,3 +1389,20 @@ what the product forbids). The drill now finds and approves the
 revoke ask like a human would. And g2.waybar raced the session
 (swaybg up, waybar a second behind): the check gets a bounded
 15 s wait instead of an instant verdict.
+
+### Day 9 — egressd rounds 8-9: shadowed ask lookups; waybar evidence next
+
+The revoke ask WAS parking ("ask parked: ... revoke" in the
+daemon log) while the gate said "never parked": decided ask
+FILES stay in the queue, and my lookup took the alphabetically
+first - the grant's - every time. ls -t (newest) fixes it. The
+unit now orders After=firstboot so the BindPaths target exists
+before the first start (kills the boot-time restart noise).
+
+g2.waybar regressed in round 7 and survives a 15 s wait - the
+session comes up (scope, compositor, swaybg, compiled style) but
+waybar never appears and its log is never created. The suspects
+in that commit are exactly two (the firstboot install line, the
+BindPaths unit); round 9's gate dumps the session log and the
+state dir on failure so the mechanism gets named by evidence
+instead of theory.
