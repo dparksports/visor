@@ -1019,3 +1019,34 @@ Protocol learned: verification boots are screendump-only (any
 injected key closes the card and dirties the RW image); graft
 payloads must be byte-checked for \r before shipping; CI cannot see
 any of this — the live-session smoke gate list grows again.
+
+### Day 9 — the live-session smoke gate ships (soft)
+
+The gate the journal has been justifying since the third live-only
+bug: `scripts/live_smoke.py`, wired into the appliance-image job
+right after the read-only-root proof. It boots the built image
+PRODUCT-MODE (no visor.test — the real autologin → session → labwc →
+waybar → foot path), watches the actual screen over the QEMU
+monitor, and asserts what a human at the machine would:
+
+  phase 1  the taskbar rendered AND carrying module text, plus the
+           welcome card with real extent — stable across two samples
+           3 s apart, so a card that flashes and dies fails
+  phase 2  one injected `sendkey spc` closes the card; the taskbar
+           survives
+
+Thresholds are calibrated on real rig captures, not guesses — and
+the calibration caught its own bug: my earlier ad-hoc bar scans
+counted the dark rows ABOVE the bar as "module text" (hence the
+bogus 3,875-dark-px readings). Real numbers at step-2 sampling:
+blank bar 73 dark samples (border residue), rendered modules 287 —
+threshold 150, margin >2x both sides. Card: >3000 bright px and a
+bbox wider than 300 px and taller than 200 (the verified capture
+reads 31,652 px at 888x558). The broken capture fails, the good one
+passes — both directions asserted before shipping.
+
+Snapshot mode keeps the image artifact pristine (the marker
+lesson); screendumps + serial tail land in the evidence artifact.
+SOFT (continue-on-error) like the UEFI witness until its first
+green is human-witnessed — the gh token was down when this landed.
+Flip it hard, then let it bite.
