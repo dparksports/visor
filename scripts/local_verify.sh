@@ -1,0 +1,68 @@
+#!/bin/sh
+# local_verify.sh — the local-CI witness for a built appliance image.
+# Two phases, both on this machine's QEMU:
+#   1. MARKER BOOT: visor.test=1 + visor.brokertest=1, one boot, all the
+#      CI-required markers (g2.*, g5.*, g6.*) grepped off the serial log.
+#      The guest powers itself off (test mode); -no-reboot ends QEMU.
+#   2. LIVE-SMOKE: product-mode boot via scripts/live_smoke.py — desktop,
+#      taskbar with modules + Start pill, welcome card, one key closes it.
+# Green only when both pass.
+#
+# Usage: scripts/local_verify.sh [artifact-stem]   (default: local)
+#   i.e. build/session/local-visor-g2.img, local-vmlinuz, local-initrd
+#       or: scripts/local_verify.sh "" to use the rig's grafted set
+#       (visor-g2.img, vmlinuz, initrd)
+set -u
+cd "$(dirname "$0")/.."
+STEM="${1:-local}"
+S=build/session
+if [ -z "$STEM" ]; then
+  IMG="$S/visor-g2.img"; KER="$S/vmlinuz"; IRD="$S/initrd"
+else
+  IMG="$S/$STEM-visor-g2.img"; KER="$S/$STEM-vmlinuz"; IRD="$S/$STEM-initrd"
+fi
+for f in "$IMG" "$KER" "$IRD"; do
+  [ -f "$f" ] || { echo "local_verify: missing $f" >&2; exit 2; }
+done
+
+QEMU=$(command -v qemu-system-x86_64 || true)
+[ -n "$QEMU" ] || QEMU=$HOME/scoop/apps/qemu/current/qemu-system-x86_64.exe
+[ -x "$QEMU" ] || { echo "qemu not found" >&2; exit 2; }
+LOG=build/local-verify-serial.log
+PY=python3; "$PY" -c "import sys" >/dev/null 2>&1 || PY=python
+
+# ---- phase 1: marker boot (test mode powers the guest off) -------------
+echo "== phase 1: marker boot =="
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
+"$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
+  -kernel "$KER" -initrd "$IRD" \
+  -append "root=/dev/sda1 rw console=ttyS0 visor.test=1 visor.brokertest=1" \
+  -drive "file=$IMG,format=raw,snapshot=on" \
+  -display none -monitor none -serial "file:$LOG" -net none
+echo "serial: $(wc -c <"$LOG") bytes"
+ok=1
+for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
+         "g2.nft_default_drop ok" "g2.loginbin ok" "g2.compositor ok" \
+         "g2.waybar ok" "g2.autostart ok" "g2.screenshot ok" \
+         "g5.three_beats ok" "g5.chain_ok" \
+         "g6.review ok" "g6.perms ok" "g6.loop ok" "g6.timeline ok" \
+         "g6.consent ok" "g6.kill ok" "g6.egress ok" "g6.vm ok" \
+         "g6.store ok" "g6.discover ok" \
+         "VISOR G2 HARDENING PASS" "VISOR G2 READY"; do
+  grep -aq "$m" "$LOG" || { echo "MISSING: $m"; ok=0; }
+done
+# memory budget: the gate emits raw counters; CI computes the budget here
+IN_USE=$(( ($(grep -ao 'mem_total_kb=[0-9]*' "$LOG" | head -1 | cut -d= -f2) -
+            $(grep -ao 'mem_available_kb=[0-9]*' "$LOG" | head -1 | cut -d= -f2)) / 1024 ))
+echo "in-use: ${IN_USE} MiB (budget 512)"
+[ "$IN_USE" -lt 512 ] || { echo "MEMORY BUDGET EXCEEDED"; ok=0; }
+[ "$ok" = 1 ] && echo "MARKER BOOT: PASS" || { echo "MARKER BOOT: FAIL"; exit 1; }
+
+# ---- phase 2: live-smoke (product mode, pixel-witnessed) ----------------
+echo "== phase 2: live smoke =="
+"$PY" scripts/live_smoke.py \
+  --img "$IMG" --kernel "$KER" --initrd "$IRD" \
+  --accel whpx:tcg --monitor-telnet 4449 \
+  --out build/local-verify-live || exit 1
+
+echo "LOCAL VERIFY: PASS — markers green, live desktop witnessed"

@@ -61,8 +61,18 @@ echo "mkosi: $(run 'mkosi --version 2>/dev/null | head -1')"
 
 # 4. the repo, cloned into the VM's own filesystem (drvfs is too slow and
 #    too semantically weird for builds). Re-pull on re-run keeps it fresh.
-run "[ -d /root/visor/.git ] || git clone /mnt/c$REPO /root/visor" || exit 2
-run "cd /root/visor && git remote set-url origin /mnt/c$REPO && git fetch -q origin && git reset -q --hard origin/main" || exit 2
+# Git Bash reports MSYS paths (/c/...); the VM mounts the same drive at
+# /mnt/c/... - translate once, use everywhere (the first run pasted them
+# together and cloned from a doubled path)
+case "$REPO" in
+  /c/*) REPO_V="/mnt/c${REPO#/c}" ;;
+  /d/*) REPO_V="/mnt/d${REPO#/d}" ;;
+  *)    REPO_V="$REPO" ;;
+esac
+echo "repo (host): $REPO"
+echo "repo (vm):   $REPO_V"
+run "[ -d /root/visor/.git ] || git clone '$REPO_V' /root/visor" || exit 2
+run "cd /root/visor && git remote set-url origin '$REPO_V' && git fetch -q origin && git reset -q --hard origin/main" || exit 2
 echo "repo synced into $DIST"
 
 # 5. build the appliance image (the CI choreography: exec bits, service
@@ -95,7 +105,7 @@ run 'cd /root/visor/mkosi && sh -c "
   true
 "' || echo "kernel extraction: chroot path failed (loop devices?) - inspect manually"
 run 'ls -la /mnt/visor/boot/vmlinuz-* /mnt/visor/boot/initrd.img-* 2>/dev/null | tail -2 || true'
-run "mkdir -p /mnt/c$REPO/build/session && cd /root/visor/mkosi && cp visor-g2.img /mnt/c$REPO/build/session/local-visor-g2.img && cp /root/local-vmlinuz /mnt/c$REPO/build/session/local-vmlinuz && cp /mnt/visor/boot/initrd.img-* /mnt/c$REPO/build/session/local-initrd" \
+run "mkdir -p '$REPO_V'/build/session && cd /root/visor/mkosi && cp visor-g2.img /mnt/c$REPO/build/session/local-visor-g2.img && cp /root/local-vmlinuz /mnt/c$REPO/build/session/local-vmlinuz && cp /mnt/visor/boot/initrd.img-* /mnt/c$REPO/build/session/local-initrd" \
   || echo "artifact copy-out incomplete"
 echo "artifacts: build/session/local-visor-g2.img, local-vmlinuz, local-initrd"
 echo "WSL SETUP: DONE"

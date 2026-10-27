@@ -1166,3 +1166,41 @@ else was staged before the reboot so "resume" is one command:
 
 Seams paid: one UAC click, one reboot (ends the session that ran
 the install). Everything after the reboot is autonomous.
+
+### Day 9 — local CI is REAL: this machine built the image, booted it, and witnessed it green
+
+Post-reboot, scripts/wsl_setup.sh imported the Debian trixie
+rootfs as visor-ci (root, no OOBE; the installer's Ubuntu never
+existed to unregister), enabled systemd, installed the CI package
+list (mkosi 25.3 - newer than CI's runner, works without the
+noble bootctl shim), cloned the repo into the VM's ext4, and BUILT
+THE APPLIANCE IMAGE: 2.1 GB in minutes on WSL2 ext4. Kernel and
+initrd extracted through the same losetup+chroot dance CI uses
+(loop devices work fine in WSL2). Artifacts landed beside the
+rig's grafted image as build/session/local-*.
+
+scripts/local_verify.sh then witnessed the built image in two
+phases on the rig's QEMU: the marker boot (one boot, test+
+broker flags, every required marker green including the NEW
+g2.autostart and g2.screenshot gates - the built image carries
+the current g2check, unlike the stale rig image - plus the caged
+broker's three beats and chain, and the full g6 product set,
+252 MiB in use against the 512 budget) and the live-smoke
+product boot (desktop up, modules rich, Start pill at 980 blue
+samples - the pill and the memory-module fix are alive in a
+from-scratch build, zero grafts - welcome card at full extent,
+one key closed it).
+
+Every commit since the CI billing block now has a local witness,
+and the witness is one command: scripts/wsl_setup.sh (build) +
+scripts/local_verify.sh local (verify). Two script lessons on
+the pile: a piped command's exit status is the pipe's (bit twice
+today - masked a failed clone and a would-be masked mkosi), and
+the gate's memory contract is raw counters computed host-side,
+marker name invented by me, corrected to match CI.
+
+Honest state: the rig's interactive image is still the grafted
+one; the locally-built local-visor-g2.img is the verified
+artifact going forward. CI on GitHub remains the delivery
+channel once billing clears - local CI is the witness of record
+until then.
