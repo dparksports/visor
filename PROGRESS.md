@@ -1214,3 +1214,26 @@ ness tracked in build/wsl/BUILT_COMMIT), and local_verify.sh must
 be green before the push leaves the machine. VISOR_SKIP_VERIFY=1
 is the explicit, journaled bypass. The first gated push is this
 very commit - the hook exercised itself.
+
+### Day 9 — the gate's first catch was on itself; the release channel ships
+
+The pre-push gate exercised itself on its maiden push and PASSED -
+and its own log confessed a lie of omission: phase 6's copy-out
+still carried a doubled /mnt/c path from before the path fix, so
+the verify ran against the PREVIOUS build's artifacts while
+BUILT_COMMIT claimed freshness for the new HEAD. Green on the
+wrong artifact is not green. Fixed for real (extraction now
+copies from the mounted tree BEFORE unmounting, copy-out uses the
+translated path, failures exit 2 instead of an "incomplete" note,
+and the mkosi|tee pipe got pipefail - the same pipe-status hole
+that masked a failed clone earlier today), the fresh artifacts
+were shipped, and local_verify re-run: PASS honestly.
+
+New: scripts/publish_release.sh + the rig-latest release channel.
+Release assets skip the Actions artifact quota, so rig users get
+a distribution path that survives CI outages; publish refuses to
+ship an unwitnessed build (it greps local-verify.log for PASS),
+gzip-compresses the 2.2 GB image under the 2 GiB asset cap, and
+rig_session.sh now fetches the release first, falling back to CI
+artifacts. The gated push for this commit is the gate's second
+run - and the release publishes from what the gate verified.

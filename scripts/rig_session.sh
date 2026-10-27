@@ -31,13 +31,32 @@ QEMU=$(command -v qemu-system-x86_64 || true)
 
 usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; return 1; }
 
+fetch_release() {
+  # rolling GitHub Release (published by scripts/publish_release.sh) —
+  # release assets skip the Actions artifact quota, so this channel
+  # survives CI outages and billing blocks
+  command -v gh >/dev/null 2>&1 || return 1
+  rm -rf "$SESS/release"; mkdir -p "$SESS/release"
+  gh release download rig-latest -D "$SESS/release" --clobber >/dev/null 2>&1 || return 1
+  imggz=$(find "$SESS/release" -name '*visor-g2.img.gz' | head -1)
+  [ -n "$imggz" ] || return 1
+  echo "assembling image from release assets..."
+  gzip -dc "$imggz" > "$SESS/visor-g2.img" || return 1
+  vk=$(find "$SESS/release" -name '*vmlinuz' | head -1)
+  ir=$(find "$SESS/release" -name '*initrd' | head -1)
+  [ -n "$vk" ] && [ -n "$ir" ] && mv "$vk" "$SESS/vmlinuz" && mv "$ir" "$SESS/initrd"
+  rm -rf "$SESS/release"
+}
+
 fetch_assets() {
   mkdir -p "$SESS"
   if [ -f "$SESS/visor-g2.img" ] && [ -f "$SESS/vmlinuz" ] && [ -f "$SESS/initrd" ]; then
     echo "assets present in $SESS (delete to re-fetch)"
     return 0
   fi
-  echo "fetching image + boot assets from the latest green CI run..."
+  echo "trying the rig-latest release (quota-immune channel)..."
+  fetch_release && { echo "release assets ready"; ls -la "$SESS" | tail -4; return 0; }
+  echo "no usable release - falling back to the latest green CI run"
   RUN=$(gh run list --workflow visor.yml --branch main --status success \
           --limit 1 --json databaseId --jq '.[0].databaseId') \
     || { echo "gh failed" >&2; exit 2; }
