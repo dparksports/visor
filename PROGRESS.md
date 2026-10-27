@@ -1334,3 +1334,15 @@ noise (skip and continue) - a consumer of a journal it does not
 own must assume nothing about records it did not write. The gate
 also dumps journalctl -u visor-egressd on failure now, the
 evidence this round had to be inferred without.
+
+### Day 9 — egressd round 4: 203/EXEC, the extensionless exec bit
+
+The journal dump (now part of the gate) said it in one line:
+"Unable to locate executable ... Permission denied" - status
+203/EXEC, restart counter 12. The daemon was never executable in
+the image: the choreography chmod covers sbin/*.sh, and this
+daemon is extensionless. The .sh pattern was always fragile; the
+chmod now covers sbin/* at both build sites, and the exec bit is
+set in the git index itself (100755) so no checkout can lose it.
+Round 3's parser hardening stays - a consumer of a foreign
+journal should assume nothing either way.

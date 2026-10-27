@@ -79,7 +79,7 @@ echo "repo synced into $DIST"
 #    enablement, firstboot mask, then mkosi). Log inside the VM, copied out.
 run 'cd /root/visor && sh -c "
   set -o pipefail
-  chmod +x mkosi/mkosi.extra/usr/local/sbin/*.sh mkosi/mkosi.extra/usr/local/bin/* >/dev/null 2>&1
+  chmod +x mkosi/mkosi.extra/usr/local/sbin/* mkosi/mkosi.extra/usr/local/bin/* >/dev/null 2>&1
   chmod +x mkosi/mkosi.extra/etc/skel/.local/bin/* mkosi/mkosi.extra/etc/skel/.config/waybar/visor-module.sh mkosi/mkosi.extra/etc/skel/.config/visor/waybar-style.py
   W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
   mkdir -p \$W
