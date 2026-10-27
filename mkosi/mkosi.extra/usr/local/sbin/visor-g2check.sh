@@ -504,7 +504,9 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   rm -f /home/visor/.local/state/visor/egress-requests/*.json 2>/dev/null
   rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null
   rm -f /var/lib/visor/runs/approvals/egress-*.ask.json 2>/dev/null
-  systemctl is-active --quiet visor-egressd 2>/dev/null     || { echo "visor-egressd not running" >> "$EDLOG"; G6ED=1; }
+  systemctl is-active --quiet visor-egressd 2>/dev/null     || { echo "visor-egressd not running" >> "$EDLOG";
+         journalctl -u visor-egressd -n 20 --no-pager >> "$EDLOG" 2>&1 || true
+         G6ED=1; }
   # 1. the owner asks (as the desktop user, through the client)
   su -s /bin/sh -c '/usr/local/bin/visor-egress request 192.0.2.10 gate drill' visor     >> "$EDLOG" 2>&1 || G6ED=1
   # 2. the ask parks in the queue (daemon converts spool -> ask)

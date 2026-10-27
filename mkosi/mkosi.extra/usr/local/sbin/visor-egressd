@@ -102,15 +102,19 @@ def tail_decisions():
         new_off = f.tell()
     pending = load(PENDING, {})
     for line in chunk.splitlines():
-        try:
-            rec = json.loads(line)
-        except ValueError:
-            continue
-        if rec.get("type") != "decision.human":
-            continue
-        p = rec.get("payload", {})
-        ask_file = p.get("ask_file", "")
-        if ask_file not in pending or not p.get("approved"):
+        try:                                # a foreign record shape must
+            rec = json.loads(line)          # never kill the daemon (the
+            if not isinstance(rec, dict):   # image crash-loop find: some
+                continue                    # payloads are not dicts)
+            if rec.get("type") != "decision.human":
+                continue
+            p = rec.get("payload")
+            if not isinstance(p, dict):
+                continue
+            ask_file = p.get("ask_file", "")
+            if ask_file not in pending or not p.get("approved"):
+                continue
+        except Exception:                   # noqa: BLE001
             continue
         info = pending.pop(ask_file)
         dest, action = info["dest"], info["action"]

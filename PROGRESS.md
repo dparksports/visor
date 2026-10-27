@@ -1321,3 +1321,16 @@ journal), so the unit now has none. Hook semantics tightened in
 the same breath: BUILT_COMMIT is written only after the VERIFY
 passes - a failed verify forces a rebuild next push instead of
 blessing a stale artifact.
+
+### Day 9 — egressd round 3: the crash-loop was a foreign record shape
+
+Unit ordering fixed, the daemon started - and crash-looped every
+2 s. The cage repro under systemd-run in the VM ran CLEAN, which
+narrowed it: the difference was the image's real journal. The
+tail parser assumed every record's payload was a dict; one that
+isn't killed the daemon with AttributeError before it ever
+reached the spool. The parser now treats shape violations as
+noise (skip and continue) - a consumer of a journal it does not
+own must assume nothing about records it did not write. The gate
+also dumps journalctl -u visor-egressd on failure now, the
+evidence this round had to be inferred without.
