@@ -984,3 +984,38 @@ switching to tty2 spawns an autovt getty (the "localhost login:"
 that greeted the first screendump). The VT-activation regression
 entry above keeps its root-cause todo; today's boots needed no
 workaround at all (the desktop was on the VGA from session start).
+
+### Day 8 (continued) — CRLF shebangs: the four-layer onion, peeled
+
+Four verification boots, four live-path bugs stacked on top of each
+other, all invisible to CI:
+
+1. (marker) cleared, documented above.
+2. (stale image / wrong-path graft) fixed, documented above.
+3. CRLF SHEBANGS. `git pull --rebase` on Windows re-checked the
+   worktree out through autocrlf; 32 files under mkosi.extra gained
+   \r\n. Every grafted script's shebang became `#!/bin/bash\r` —
+   execve ENOENT, foot logging "failed to execute" for welcome and
+   the VM tools (the user's Win+V error class). Absolute paths and
+   PATH exports were red herrings that still helped as hardening.
+   Fix: .gitattributes forces LF repo-wide (binaries excluded);
+   worktree renormalized and byte-verified (`#!/bin/bash\n`).
+4. THE CONNECT-QUERY DRAIN. foot fires escape queries at the program
+   on connect; bare `read -rsn1` ate the first ESC and closed the
+   card invisibly. The card now drains until 0.25 s of quiet, then
+   waits for one real key (sim-tested: queries eaten, later "q"
+   caught).
+5. BONUS (waybar): "memory: argument not found" every 30 s tick was
+   never the interval key — waybar v0.12's tag is {percentage}, the
+   config said {percent}. Fixed.
+
+Boot 5 screendump: the card RENDERS — bordered window, title band,
+full 35-line body over the desktop, taskbar modules present, colored
+elements in the bar. The rig VM was left running for the author's
+own eyes. Start-button blue styling still not taking (left of bar
+renders text without the token background) — cosmetic, next pass.
+
+Protocol learned: verification boots are screendump-only (any
+injected key closes the card and dirties the RW image); graft
+payloads must be byte-checked for \r before shipping; CI cannot see
+any of this — the live-session smoke gate list grows again.
