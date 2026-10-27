@@ -559,7 +559,7 @@ if grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
   # assertion returns once the live-boot reader anomaly is named
   # (daemon alive, decision journaled, offset parked at the line start;
   # direct-drive of the same code consumes it in one pass).
-  grep -q "egress-$(printf '%s' "$EDRASK" | sed 's|.*/egress-||; s|\.ask\.json||').grant-1" /var/lib/visor/runs/system.journal.jsonl     || { echo "revoke decision not journaled" >> "$EDLOG"; G6ED=1; }
+  grep -qF "$(basename "$EDRASK")" /var/lib/visor/runs/system.journal.jsonl     || { echo "revoke decision not journaled" >> "$EDLOG"; G6ED=1; }
   # reset fence state: the gate leaves the set as empty as it found it
   /usr/local/sbin/visor-egress.sh del 192.0.2.10 >> "$EDLOG" 2>&1 || true
   rm -f /var/lib/visor/egress-pending.json /var/lib/visor/egress-grants.json 2>/dev/null

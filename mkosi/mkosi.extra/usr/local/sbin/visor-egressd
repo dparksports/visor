@@ -120,9 +120,11 @@ def _tail_decisions():
     if end == 0:
         return                      # no complete line yet; retry next pass
     new_off = off + end
+    # flight data on EVERY consuming pass (even pending-empty): the
+    # round-13 anomaly showed silence with a journaled line waiting -
+    # this line is what splits frozen from blind in one boot
     pending = load(PENDING, {})
-    if pending:   # one line of flight data while anything awaits apply -
-        log(f"tail: size={size} off={off} end={end} pending={len(pending)}")
+    log(f"tail: size={size} off={off} end={end} pending={len(pending)}")
     for line in chunk[:end].splitlines():
         try:                                # a foreign record shape must
             rec = json.loads(line)          # never kill the daemon (the
