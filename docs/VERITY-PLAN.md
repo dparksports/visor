@@ -2,8 +2,19 @@
 
 The G3 exit criterion says "squashfs read-only root"; today's A/B slots
 are rw ext4 dd-copies — atomic, but not tamper-evident. This is the
-deliberate path to a verified root. Tracked as Iteration 9; the v0
-precondition (a boot with a read-only root) is asserted in CI now.
+deliberate path to a verified root. Tracked as Iteration 9.
+
+**Landed Day 11 (it9 v1)** — rungs 1, 2 and 4 below are DONE and
+witnessed on every build (local_verify phase 4 + the CI verity step):
+the initramfs local-block hook ships veritysetup + dm modules and opens
+the verified mapper; the root hash is pinned on the kernel cmdline; the
+tamper test corrupts the root hash block and asserts the kernel-named
+refusal ("metadata block 0 is corrupted", no login). The hashtree is a
+raw partition p3 (PARTLABEL=visor-hashtree), built by scripts/
+mk_verity.sh. Remaining: rung 3 (squashfs + overlay so the gates run on
+the verified base) and per-slot hash pinning for the G3 disk; UKI
+signing closes the unsigned-ESP gap when Secure Boot lands. See
+PROGRESS Day 11 for the twelve rounds.
 
 ## Target shape
 

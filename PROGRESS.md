@@ -1552,3 +1552,69 @@ The boot leg's product posture is real: the disk carries its own boot
 chain and powers through the whole gate suite from firmware. Next in
 the queue per HANDOFF: dm-verity (VERITY-PLAN — the ESP now exists to
 pin per-slot hashes), broker DynamicUser, Layer 3 UX.
+
+### Day 11 — it9 SHIPPED: dm-verity root — the machine refuses tampered boots
+
+VERITY-PLAN rungs Q1 (initramfs integration), Q2 (hash pinned on the
+cmdline) and Q4 (the tamper test) are landed and witnessed; Q3 (squashfs
++ overlay, per-slot ESP pinning) is the next rung. Twelve rounds, every
+failure named by evidence:
+
+- Round 1 — bootctl wanted systemd-boot-efi IN the image (already
+  journaled under it8; shared build).
+- Round 2 — the initramfs-tools CONTRACT: scripts are queried with
+  "prereqs" at BUILD time; without the boilerplate the query fell
+  through to sourcing /scripts/functions in the build chroot.
+- Round 3 — dash is not bash: ${var:0:16} died on every local-block
+  round ("Bad substitution"). Round 4 — busybox has no cut: printf
+  %.16s is the builtin answer.
+- Round 3's marker boot went red on a RACY ordering cycle: firstboot's
+  After=systemd-user-sessions dragged network.target -> networkd ->
+  network-pre -> nftables into a loop that (only sometimes, at
+  transaction time) made systemd SKIP nftables.service entirely —
+  default-deny never applied. firstboot needs no network (-net none);
+  After=local-fs.target now. The same units had booted green an hour
+  before — the closure is nondeterministic, the edge was always wrong.
+- Round 5 — the hashtree-as-ESP-file design died: vfat+mount+loop in
+  the initramfs, and the mount failed 30/30. The hashtree became a RAW
+  partition (p3, PARTLABEL=visor-hashtree): no filesystem, no mount,
+  no loop — three dependencies gone. scripts/mk_verity.sh is the one
+  build-side implementation (wsl_setup, CI, and the exp scaffold all
+  call it); my exp scaffold also re-learned it8's copy-order lesson
+  (ship the image AFTER the hashtree lands in it).
+- Round 6 — the mapper CREATE failed ("Device visorroot does not exist
+  or access denied") — dm_mod and dm_verity are modules nothing else
+  pulled in. Shipped in the hook + defensive modprobe.
+- Rounds 7-9 — the same create failure persisted with dm loaded and no
+  kernel-side error. veritysetup's own error text had been swallowed by
+  >/dev/kmsg (it never reached the console). Surfaced it, then isolated
+  the whole chain in the builder VM: verify PASSED while open failed —
+  rc=4, wrong parameters. The tool's own help named it: veritysetup
+  open <data> <name> <hash> <roothash> — NAME before HASH DEVICE, and
+  my invocation had them swapped (verify's positional order is the
+  opposite, which is exactly why verify passed while open failed).
+- Round 10 — the verified boot came alive: mapper ready, login prompt
+  on the dm-verity root. And the first tamper test honestly FAILED
+  ITSELF: the flip had landed in free space, dm-verity verifies on
+  READ, nothing read that byte, the tampered image booted to login.
+  A verity witness that flips unread bytes proves nothing — the tamper
+  now corrupts the ROOT HASH BLOCK (p3 start + 32), the one block every
+  boot reads. The kernel names the refusal itself: "device-mapper:
+  verity: 8:2: metadata block 0 is corrupted" -> "Verity device
+  detected corruption after activation" -> no login.
+- Rounds 11-12 — witness plumbing: the poll triggers on login: itself
+  (killing at the first marker cut the boot ten seconds short of the
+  prompt), and MSYS kill left QEMU alive on Windows — the overlap froze
+  the next WHPX boot mid-kernel. kill_qemu() taskkills by WINPID; the
+  gate owns the machine's QEMUs while it runs.
+
+The final witness, all four phases: markers green (226 MiB), live
+desktop, UEFI self-boot, and VERITY ROOT: PASS — verified boot + tamper
+refused. The gate boots still run the rw root (test mode writes state);
+the verity boot is the product posture, alongside them, every build.
+
+Scoped for the next rung (per VERITY-PLAN): squashfs root + overlay so
+the gates themselves run on the verified base; per-slot hash pinning in
+the ESP for the G3 A/B disk; UKI signing when the Secure Boot story
+lands. The cmdline-pinned hash rides an unsigned ESP today — the
+known, documented gap.
