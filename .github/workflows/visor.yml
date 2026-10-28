@@ -109,6 +109,7 @@ jobs:
           # /dev/null and useradd needs a real boot env)
           chmod +x mkosi/mkosi.extra/usr/local/sbin/* mkosi/mkosi.extra/usr/local/bin/*
           chmod +x mkosi/mkosi.extra/etc/skel/.local/bin/*                    mkosi/mkosi.extra/etc/skel/.config/waybar/visor-module.sh                    mkosi/mkosi.extra/etc/skel/.config/visor/waybar-style.py
+          chmod +x mkosi/mkosi.extra/etc/initramfs-tools/hooks/*                    mkosi/mkosi.extra/etc/initramfs-tools/scripts/local-block/*
           W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
           mkdir -p "$W"
           ln -sf ../visor-g2check.service  "$W/visor-g2check.service"
@@ -216,15 +217,36 @@ jobs:
           done
           kill $UEFI_PID 2>/dev/null || true
           [ "$ok" = 1 ] && echo "UEFI BOOT: kernel handoff witnessed (bootloader chain green)"                          || { echo "UEFI BOOT: no kernel handoff in 300s"; tail -30 build-uefi-serial.log; exit 1; }
-      - name: Read-only root boot proof (dm-verity precondition)
-        # VERITY-PLAN v0: the image must reach userspace (login prompt)
-        # with ro on the root and NO test flag — read-only root is the
-        # precondition for the verified-root work.
+      - name: dm-verity root proof (verified boot + tamper refusal)
+        # it9 (VERITY-PLAN Q1/Q2/Q4): the initramfs local-block hook
+        # verifies the root against a hashtree on the ESP, root hash
+        # pinned on the cmdline. Two boots: the verified root reaches
+        # the login prompt; ONE flipped byte in a scratch copy must be
+        # refused. A verity root that boots tampered is worse than none.
         run: |
           set -euo pipefail
           IMG=mkosi/visor-g2.img   # steps do not share shells — set locally
-          timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "root=PARTLABEL=root-x86-64 ro console=ttyS0"             -drive file="$IMG",format=raw             -display none -monitor none -serial file:build-ro-serial.log             -no-reboot || true
-          grep -aq "login:" build-ro-serial.log             && echo "RO ROOT: userspace alive on a read-only root"             || { echo "RO ROOT: no login prompt"; tail -30 build-ro-serial.log; exit 1; }
+          sudo chmod 666 "$IMG"
+          sudo sh scripts/mk_verity.sh "$IMG" > /tmp/verity.out
+          VHASH=$(sed -n 1p /tmp/verity.out)
+          P3START=$(sed -n 2p /tmp/verity.out)
+          [ ${#VHASH} = 64 ] || { echo "bad root hash '$VHASH'"; cat /tmp/verity.out; exit 1; }
+          [ -n "$P3START" ] || { echo "missing p3 start"; cat /tmp/verity.out; exit 1; }
+          APPEND="root=/dev/mapper/visorroot ro console=ttyS0 visor.verity=1 visor.verityhash=$VHASH"
+          # verified boot: login prompt through the dm-verity mapper
+          timeout 300 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file="$IMG",format=raw,snapshot=on             -display none -monitor none -serial file:build-verity-serial.log             -no-reboot || true
+          grep -aq "visor-verity: root VERIFIED" build-verity-serial.log             || { echo "VERITY: no verified marker"; tail -30 build-verity-serial.log; exit 1; }
+          grep -aq "login:" build-verity-serial.log             || { echo "VERITY: no login prompt on verified root"; tail -30 build-verity-serial.log; exit 1; }
+          # tamper: corrupt the ROOT HASH BLOCK — the one block every boot
+          # reads (dm-verity verifies on read; a flip in free space proves
+          # nothing). The kernel must name the corruption and refuse boot.
+          cp "$IMG" /tmp/tamper.img
+          printf 'X' | sudo dd of=/tmp/tamper.img bs=1 seek=$((P3START*512+32)) conv=notrunc status=none
+          timeout 300 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file=/tmp/tamper.img,format=raw,snapshot=on             -display none -monitor none -serial file:build-tamper-serial.log             -no-reboot || true
+          rm -f /tmp/tamper.img
+          grep -aq "detected corruption" build-tamper-serial.log             || grep -aq "is corrupted" build-tamper-serial.log             || { echo "TAMPER: no kernel-named corruption"; tail -30 build-tamper-serial.log; exit 1; }
+          if grep -aq "login:" build-tamper-serial.log; then echo "TAMPER: booted a tampered root!"; exit 1; fi
+          echo "VERITY ROOT: verified boot green, tampered root refused"
       - name: Live-session smoke gate (desktop, no test flag)
         # The five-for-five gate: login, render paths, the exec environment
         # and foot's connect-query race are all invisible to the in-guest

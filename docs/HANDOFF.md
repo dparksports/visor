@@ -41,10 +41,17 @@ through journaled human decisions (`g6.egressd`).
   image; sfdisk -d writes type=GUID, — trailing comma and all.
   See PROGRESS Day 10.
 
-### 2.2 dm-verity (per docs/VERITY-PLAN.md)
-- The ro-root proof gate already passes (userspace alive on `ro`).
-  Next increments per the plan; veritysetup in-image, kernel cmdline
-  `dm=`; keep the marker contract style.
+### 2.2 dm-verity (per docs/VERITY-PLAN.md) — **v1 LANDED Day 11**
+- Initramfs local-block hook opens the verified mapper (veritysetup +
+  dm_mod/dm_verity shipped via the hook); root hash pinned on the
+  cmdline; hashtree = raw partition p3, built by scripts/mk_verity.sh
+  (wsl_setup, CI, and the exp scaffold all call it). Witnessed per
+  build: local_verify phase 4 (verified boot to login + tamper refusal
+  with the kernel naming the corruption) and the CI verity step.
+- **Next rungs (VERITY-PLAN Q3)**: squashfs root + writable overlay so
+  the gates themselves run on the verified base; per-slot hash pinning
+  in the ESP for the G3 A/B disk; UKI signing when Secure Boot lands
+  (the cmdline hash rides an unsigned ESP today — known gap).
 
 ### 2.3 Broker deep de-privileging
 - **Shipped**: the caged-root unit (ProtectSystem=strict, SystemCallFilter,

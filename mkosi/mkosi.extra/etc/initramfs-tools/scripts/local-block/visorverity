@@ -1,0 +1,84 @@
+#!/bin/sh
+# visorverity — local-block script: open the dm-verity root before wait.
+#
+# local-block scripts run repeatedly inside scripts/local's root-device
+# wait loop — the designed place to CREATE the device the cmdline names.
+# Boots with visor.verity=1 wait for /dev/mapper/visorroot: the root
+# partition (PARTLABEL=root-x86-64) verified against the hashtree
+# partition (PARTLABEL=visor-hashtree). The hashtree is a RAW partition,
+# not a file on the ESP — round 5's vfat mount failed 30/30 inside the
+# initramfs, and a raw hash device needs no filesystem, no mount, no
+# loop: three dependencies gone. Root hash pinned on the cmdline
+# (visor.verityhash=), fixed hex salt. Tampered root OR tampered
+# hashtree -> veritysetup refuses, the mapper never appears, the boot
+# dies in the wait: the machine refuses to boot compromised.
+#
+# Idempotent per invocation (the loop calls us more than once).
+PREREQ=""
+
+prereqs()
+{
+	echo "$PREREQ"
+}
+
+# initramfs-tools queries every script with "prereqs" at BUILD time —
+# answer and exit before touching the runtime-only environment below.
+case "$1" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+VISION=""
+
+parse_vparam()
+{
+	for p in $(cat /proc/cmdline); do
+		case "$p" in
+		visor.verity=1)     VISION=1 ;;
+		visor.verityhash=*) VHASH="${p#visor.verityhash=}" ;;
+		esac
+	done
+}
+
+parse_vparam
+[ -n "$VISION" ] || exit 0
+[ -e /dev/mapper/visorroot ] && exit 0
+
+# initramfs sh is dash; ${var:0:16} is a bash-ism and busybox lacks cut
+# (rounds 2/4) — printf %.16s is a builtin
+SHORT=$(printf '%.16s' "$VHASH")
+echo "visor-verity: opening verified root (hash=${SHORT}...)"
+
+ROOTDEV=$(findfs PARTLABEL=root-x86-64 2>/dev/null)
+HASHDEV=$(findfs PARTLABEL=visor-hashtree 2>/dev/null)
+if [ -z "$ROOTDEV" ] || [ -z "$HASHDEV" ]; then
+	echo "visor-verity: waiting for devices (root=${ROOTDEV:-?} hash=${HASHDEV:-?})"
+	exit 0            # next local-block round; devices may still be probing
+fi
+
+# the mapper needs dm_mod + dm_verity (the hook ships them; load now —
+# module autoloading is not guaranteed this early). Round-9: no udev
+# here, so the /dev/mapper/control node may never appear on its own —
+# dmsetup mknodes is the canonical initramfs fix for libdevmapper's
+# "does not exist or access denied".
+modprobe dm_verity
+echo "visor-verity: modprobe rc=$?"
+[ -e /dev/mapper/control ] || dmsetup mknodes
+
+# veritysetup open <data_device> <name> <hash_device> [<root_hash>] —
+# name BEFORE hash device (round-9 find: the swap made cryptsetup parse
+# the mapper name as the hash device file, "does not exist or access
+# denied" with rc=4 on every boot; verify <data> <hash> <roothash> has
+# them the other way, which is why verify passed while open failed).
+if veritysetup open "$ROOTDEV" visorroot "$HASHDEV" "$VHASH" \
+	--no-superblock --salt=deadbeef >/dev/console 2>&1; then
+	echo "visor-verity: root VERIFIED, mapper ready"
+	exit 0
+fi
+
+echo "visor-verity: VERIFICATION FAILED — refusing to boot this root"
+echo "visor-verity: dump: root=$ROOTDEV hash=$HASHDEV"
+ls -la "$ROOTDEV" "$HASHDEV" /dev/mapper/ 2>&1
+exit 1

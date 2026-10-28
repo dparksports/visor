@@ -8,7 +8,10 @@
 #      taskbar with modules + Start pill, welcome card, one key closes it.
 #   3. UEFI SELF-BOOT (it8): OVMF -> systemd-boot -> UKI -> kernel, no
 #      -kernel — the product posture; test mode baked in the UKI powers
-#      itself off. Green only when all three pass.
+#      itself off.
+#   4. DM-VERITY ROOT (it9): the root verified through a cmdline-pinned
+#      hash, plus the tamper refusal (one flipped byte = no boot).
+# Green only when all four pass.
 #
 # Usage: scripts/local_verify.sh [artifact-stem]   (default: local)
 #   i.e. build/session/local-visor-g2.img, local-vmlinuz, local-initrd
@@ -94,4 +97,83 @@ for m in "Linux version" "VISOR G2 HARDENING PASS" "VISOR G2 READY" "g6.egressd 
 done
 [ "$uok" = 1 ] && echo "UEFI SELF-BOOT: PASS" || { echo "UEFI SELF-BOOT: FAIL"; exit 1; }
 
-echo "LOCAL VERIFY: PASS — markers green, live desktop witnessed, UEFI self-boot witnessed"
+# ---- phase 4: dm-verity root (verified boot + tamper refusal) -----------
+# it9: the initramfs local-block hook verifies the root against the
+# hashtree partition (p3, PARTLABEL=visor-hashtree); the root hash is
+# pinned by the append. Both boots park at a prompt, so they run
+# poll-and-kill with login: as the success trigger. The tamper test
+# corrupts the ROOT HASH BLOCK (p3 start + 32) — dm-verity verifies on
+# READ, so a flip in unread free space proves nothing (round-10's
+# honest "booted a tampered root!"); the root hash block is the one
+# block every boot reads, and the kernel names the refusal itself.
+echo "== phase 4: dm-verity root =="
+HASHF="$S/${STEM}-verity-hash"
+[ -f "$HASHF" ] || { echo "local_verify: missing $HASHF"; exit 2; }
+VHASH=$(sed -n 1p "$HASHF" | tr -d '\r\n')
+P3START=$(sed -n 2p "$HASHF" | tr -d '\r\n')
+[ "${#VHASH}" = 64 ] || { echo "local_verify: bad verity hash '$VHASH'"; exit 2; }
+[ -n "$P3START" ] || { echo "local_verify: missing p3 start in $HASHF"; exit 2; }
+VAPP="root=/dev/mapper/visorroot ro console=ttyS0 visor.verity=1 visor.verityhash=$VHASH"
+
+# the gate owns the machine's QEMUs while it runs — MSYS kill on Windows
+# PIDs proved unreliable (it8/it9: stale QEMUs held artifacts and froze
+# the next WHPX boot mid-kernel); taskkill by WINPID is deterministic
+kill_qemu() {
+  for w in $(ps -W 2>/dev/null | awk '/qemu-system-x86_64/ && !/awk/ {print $4}'); do
+    taskkill //F //PID "$w" >/dev/null 2>&1
+  done
+  sleep 1
+}
+
+poll_boot() {  # <img> <log> <marker> <timeout-s> ; kills QEMU when marker seen
+  kill_qemu
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
+  "$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
+    -kernel "$KER" -initrd "$IRD" -append "$VAPP" \
+    -drive "file=$1,format=raw,snapshot=on" \
+    -display none -monitor none -serial "file:$2" -net none &
+  QPID=$!
+  n=0
+  while [ $n -lt "$4" ]; do
+    grep -aq "$3" "$2" 2>/dev/null && break
+    sleep 3; n=$((n+3))
+  done
+  kill "$QPID" 2>/dev/null
+  kill_qemu
+  grep -aq "$3" "$2" 2>/dev/null
+}
+
+VLOG=build/local-verify-verity.log
+rm -f "$VLOG"
+vok=1
+poll_boot "$IMG" "$VLOG" "login:" 240 \
+  || { echo "VERITY: no login prompt on the verified root"; vok=0; }
+grep -aq "visor-verity: root VERIFIED" "$VLOG" \
+  || { echo "VERITY: no verified marker"; vok=0; }
+
+TIMG="$IMG.tamper"
+TLOG=build/local-verify-tamper.log
+cp "$IMG" "$TIMG"
+printf 'X' | dd of="$TIMG" bs=1 seek=$((P3START*512+32)) conv=notrunc status=none
+kill_qemu
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
+"$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
+  -kernel "$KER" -initrd "$IRD" -append "$VAPP" \
+  -drive "file=$TIMG,format=raw,snapshot=on" \
+  -display none -monitor none -serial "file:$TLOG" -net none &
+TPID=$!
+n=0
+while [ $n -lt 150 ]; do
+  if grep -aq "login:" "$TLOG" 2>/dev/null; then break; fi
+  sleep 3; n=$((n+3))
+done
+kill "$TPID" 2>/dev/null
+kill_qemu
+rm -f "$TIMG"
+grep -aq "detected corruption" "$TLOG" || grep -aq "is corrupted" "$TLOG" \
+  || { echo "TAMPER: no kernel-named corruption"; vok=0; }
+grep -aq "login:" "$TLOG" && { echo "TAMPER: booted a tampered root!"; vok=0; }
+[ "$vok" = 1 ] && echo "VERITY ROOT: PASS (verified boot + tamper refused)" \
+              || { echo "VERITY ROOT: FAIL"; exit 1; }
+
+echo "LOCAL VERIFY: PASS — markers green, live desktop witnessed, UEFI self-boot witnessed, verity root witnessed"

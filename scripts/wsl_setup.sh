@@ -84,6 +84,7 @@ run 'cd /root/visor && sh -c "
   set -eo pipefail
   chmod +x mkosi/mkosi.extra/usr/local/sbin/* mkosi/mkosi.extra/usr/local/bin/* >/dev/null 2>&1
   chmod +x mkosi/mkosi.extra/etc/skel/.local/bin/* mkosi/mkosi.extra/etc/skel/.config/waybar/visor-module.sh mkosi/mkosi.extra/etc/skel/.config/visor/waybar-style.py
+  chmod +x mkosi/mkosi.extra/etc/initramfs-tools/hooks/* mkosi/mkosi.extra/etc/initramfs-tools/scripts/local-block/*
   W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
   mkdir -p \$W
   ln -sf ../visor-g2check.service  \$W/visor-g2check.service
@@ -120,7 +121,13 @@ run 'cd /root/visor/mkosi && sh -c "
   umount /mnt/esp; losetup -d \$LOOP
   ls -la /root/local-vmlinuz /root/local-initrd
 "' || { echo "kernel extraction failed (loop devices?)"; exit 2; }
-run "set -e; mkdir -p '$REPO_V'/build/session; cd /root/visor/mkosi; cp -L visor-g2.img '$REPO_V'/build/session/local-visor-g2.img; cp /root/local-vmlinuz '$REPO_V'/build/session/local-vmlinuz; cp /root/local-initrd '$REPO_V'/build/session/local-initrd; ls -la '$REPO_V'/build/session/local-*" \
+
+# 6b. it9: dm-verity artifacts — hashtree into its own raw partition p3
+#     (PARTLABEL=visor-hashtree), root hash shipped for the verify boots.
+#     One script, shared with CI: scripts/mk_verity.sh.
+run 'cd /root/visor && sh scripts/mk_verity.sh > /root/local-verity-hash' \
+  || { echo "verity hashtree generation failed"; exit 2; }
+run "set -e; mkdir -p '$REPO_V'/build/session; cd /root/visor/mkosi; cp -L visor-g2.img '$REPO_V'/build/session/local-visor-g2.img; cp /root/local-vmlinuz '$REPO_V'/build/session/local-vmlinuz; cp /root/local-initrd '$REPO_V'/build/session/local-initrd; cp /root/local-verity-hash '$REPO_V'/build/session/local-verity-hash; ls -la '$REPO_V'/build/session/local-*" \
   || { echo "artifact copy-out FAILED"; exit 2; }
-echo "artifacts: build/session/local-visor-g2.img, local-vmlinuz, local-initrd"
+echo "artifacts: build/session/local-visor-g2.img, local-vmlinuz, local-initrd, local-verity-hash"
 echo "WSL SETUP: DONE"

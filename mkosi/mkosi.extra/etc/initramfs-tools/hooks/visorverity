@@ -1,0 +1,35 @@
+#!/bin/sh
+# visorverity — initramfs-tools hook: ship dm-verity into the initrd.
+#
+# it9: product boots verify the root through a hashtree pinned by the
+# kernel cmdline (root hash hex + fixed salt). The local-block script
+# opens the verified mapper before the root wait; this hook makes sure
+# the tools and modules it needs are in the initrd.
+PREREQ=""
+
+prereqs()
+{
+	echo "$PREREQ"
+}
+
+case "$1" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+# veritysetup (cryptsetup-bin ships it) + its libs, and device
+# resolution by PARTLABEL. The hashtree is a raw partition: no vfat,
+# no mount, no loop needed in the initrd (round-5 lesson).
+copy_exec /usr/sbin/veritysetup
+copy_exec /usr/sbin/findfs
+# round-9: dmsetup mknodes creates /dev/mapper/control when udev is absent
+copy_exec /usr/sbin/dmsetup
+# round-6 lesson: the mapper CREATE failed ("Device visorroot does not
+# exist or access denied") — device-mapper and its verity target are
+# kernel modules and nothing else in this initrd pulls them in. The
+# sha256 crypto family is dm-verity's hash backend.
+manual_add_modules dm_mod dm_verity sha256 sha256_generic
