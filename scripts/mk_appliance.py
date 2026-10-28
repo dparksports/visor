@@ -50,7 +50,9 @@ def parse_source_partitions(img: str) -> dict:
             parts[int(m.group(2))] = {
                 "start": int(m.group(3)),
                 "size": int(m.group(4)),
-                "type": m.group(5),
+                # sfdisk -d appends ',' before the attrs column — strip it
+                # or no type comparison ever matches (the it8 round-5 find)
+                "type": m.group(5).rstrip(","),
             }
     if not parts:
         raise SystemExit(f"no partitions found in {img}:\n{out}")
