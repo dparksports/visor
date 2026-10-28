@@ -1,6 +1,13 @@
 [Unit]
 Description=visorOS first boot (appliance user)
-After=systemd-user-sessions.service
+# NOT After=systemd-user-sessions.service: user-sessions drags
+# After=network.target -> networkd -> network-pre.target -> nftables,
+# closing an ordering cycle that (racily, at transaction time) made
+# systemd SKIP nftables.service entirely - default-deny never applied
+# and the boot went red (it9 round-3 find; round-2 booted green with
+# the same units - the closure is nondeterministic, the edge was always
+# wrong: firstboot needs no network, the appliance boots -net none).
+After=local-fs.target
 Before=getty@tty1.service visor-g2check.service
 
 [Service]
