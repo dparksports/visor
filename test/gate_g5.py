@@ -46,7 +46,7 @@ def main() -> int:
         text = f.read()
 
     failures = []
-    for marker in ("g5.three_beats ok", "g5.chain_ok",
+    for marker in ("g5.broker_nonroot ok", "g5.three_beats ok", "g5.chain_ok",
                    "VISOR G2 HARDENING PASS", "VISOR G2 READY"):
         if marker not in text:
             failures.append(f"missing marker: {marker}")

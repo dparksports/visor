@@ -53,15 +53,16 @@ through journaled human decisions (`g6.egressd`).
   in the ESP for the G3 A/B disk; UKI signing when Secure Boot lands
   (the cmdline hash rides an unsigned ESP today — known gap).
 
-### 2.3 Broker deep de-privileging
-- **Shipped**: the caged-root unit (ProtectSystem=strict, SystemCallFilter,
-  NoNewPrivileges...). **Open**: `DynamicUser` + an unprivileged run
-  worker — the audit's deeper half. Watch: StateDirectory ownership
-  (root:visor group-read contract the desktop tools depend on), the
-  run worker executing approved commands with reduced privilege.
-- Related: harnessOS issue #1 (decision socket) upstream — lands, and
-  the three sudo levers retire. That's upstream work in the harnessOS
-  repo; do not fork vendored code (BROKER-SEAM).
+### 2.3 Broker deep de-privileging — **broker half LANDED Day 11 (it10)**
+- **Shipped**: the caged unit, then it10: DynamicUser=yes +
+  SupplementaryGroups=visor — ephemeral uid per start, no persistent
+  account, the no-root property witnessed per boot (g5.broker_nonroot;
+  state-tree ownership probed first: systemd chowns to the dynamic uid,
+  desktop reads ride umask-022 others-bits + the supplementary group).
+- **Open, upstream (never forked)**: the unprivileged RUN WORKER —
+  reducing the power runs inherit from their submitter means the
+  harnessOS exec path; that plus the decision socket (harnessOS issue
+  #1) retire the sudo levers. Proposals live in the harnessOS repo.
 
 ### 2.4 Layer 3 UX → Layer 4
 - **Layer 3**: slide-in ask notifications (needs a notification daemon —
