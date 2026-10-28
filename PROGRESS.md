@@ -1618,3 +1618,35 @@ the gates themselves run on the verified base; per-slot hash pinning in
 the ESP for the G3 A/B disk; UKI signing when the Secure Boot story
 lands. The cmdline-pinned hash rides an unsigned ESP today — the
 known, documented gap.
+
+### Day 11 close — the live hub-kill drill names its blocker: Agent Center
+
+§2.5's live drill ("real hub-kill through the UI, persist boot for
+logs") was scoped on the rig against the freshly released it9 build
+and stops at a product boundary, not a tooling one:
+
+- The kill path is real and reachable live: serial getty on ttyS0,
+  firstboot's passwordless visor user, and the sudo lever
+  `visor-agent-hub --kill *` (pids validated against the hub's live
+  agent listing) — the same validated path the g6.kill marker proves
+  on every test boot.
+- But a run to kill cannot be spawned from the live desktop: the hub
+  CLI is --status/--kill only, run submit is a root-side harness client
+  (state dirs are root:visor group-READ), root login is locked, and
+  the sudoers deliberately expose decide/kill/store levers only. The
+  desktop run-spawn surface is exactly the queued Layer 3 "Agent
+  Center" iteration — the daily-driver checklist's step 7 ("give an
+  agent a task") rides on it too.
+- A drilled run manufactured by booting the persist image with a
+  scaffolded root shell would prove nothing about the product.
+
+Disposition: the live drill lands WITH Agent Center (Layer 3) — the
+blocker is named, not papered over. The Windows BYO-ISO drill stays a
+calm-window item for the author (two Win11 ISOs are staged in
+Downloads; the in-image fenced-guest half is green in CI).
+
+DynamicUser (deep de-privileging) is scoped next window per cadence:
+the broker unit's StateDirectory group-read contract feeds the g6
+perms/review markers, and the run-worker privilege drop touches the
+harnessOS exec path — upstream seam territory (BROKER-SEAM rule 2),
+propose, never fork.

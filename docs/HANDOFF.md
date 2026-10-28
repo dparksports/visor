@@ -74,9 +74,14 @@ through journaled human decisions (`g6.egressd`).
   calibrate on real captures, assert both directions).
 
 ### 2.5 Rig drills (calm-window proofs)
-- Real hub-kill through the UI (live drill, persist boot for logs).
+- Real hub-kill through the UI: **blocked on Agent Center (Layer 3) —
+  named Day 11** (PROGRESS). The kill lever path is proven per boot by
+  g6.kill; a live drill needs a live agent run, and the desktop has no
+  run-spawn surface yet (hub CLI is status/kill only; run submit is
+  root-side; root login locked). Lands with the Agent Center app.
 - Real Windows install through the VM wizard (BYO-ISO; the product
-  shape — CI can never do this one).
+  shape — CI can never do this one). Two Win11 ISOs staged in
+  ~/Downloads; author's calm window.
 
 ### 2.6 When Actions billing clears (user's lever)
 - Watch live-smoke's first CI run; remove its `continue-on-error`.
