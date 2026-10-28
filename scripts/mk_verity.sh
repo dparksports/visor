@@ -8,13 +8,25 @@
 #      lay the hashtree bytes in — a RAW hash device: no filesystem, no
 #      mount, no loop needed in the initramfs (the round-5 vfat lesson:
 #      the ESP-file approach died 30/30 on mount inside the initrd)
-#   3. print the root hash on stdout (diagnostics on stderr)
+#   3. print the root hash (line 1) and the hashtree partition's start
+#      sector (line 2) on stdout; diagnostics on stderr. The verify side
+#      pins the hash on the kernel cmdline and aims its tamper test at
+#      the root hash block (the one block every boot READS — dm-verity
+#      verifies on read, so a flip in unread free space proves nothing;
+#      the round-10 lesson).
 # The local-block script opens it with --no-superblock --salt=deadbeef;
 # the hash is pinned on the kernel cmdline by the verify boots.
 # Usage: sh scripts/mk_verity.sh [image]     (default mkosi/visor-g2.img)
+# Idempotency: REFUSES an image that already carries a hashtree
+# partition (a re-append would stack a second p3) — rebuild first.
 set -e
 IMG="${1:-mkosi/visor-g2.img}"
 HT=$(mktemp /tmp/visor-root.hashtree.XXXXXX)
+
+if sfdisk -d "$IMG" 2>/dev/null | grep -q 'name="visor-hashtree"'; then
+  echo "mk_verity: $IMG already carries a hashtree partition — rebuild the image first (mkosi --force)" >&2
+  exit 1
+fi
 
 LOOP=$(losetup -Pf --show "$IMG")
 veritysetup format --no-superblock --salt=deadbeef "${LOOP}p2" "$HT" > /tmp/verity-format.log 2>&1
@@ -38,3 +50,4 @@ dd if="$HT" of="$IMG" bs=512 seek=$P3START conv=notrunc status=none
 sfdisk -d "$IMG" | grep hashtree >&2
 rm -f "$HT"
 echo "$HASH"
+echo "$P3START"

@@ -227,18 +227,24 @@ jobs:
           set -euo pipefail
           IMG=mkosi/visor-g2.img   # steps do not share shells — set locally
           sudo chmod 666 "$IMG"
-          VHASH=$(sudo sh scripts/mk_verity.sh "$IMG")
-          [ ${#VHASH} = 64 ] || { echo "bad root hash '$VHASH'"; exit 1; }
+          sudo sh scripts/mk_verity.sh "$IMG" > /tmp/verity.out
+          VHASH=$(sed -n 1p /tmp/verity.out)
+          P3START=$(sed -n 2p /tmp/verity.out)
+          [ ${#VHASH} = 64 ] || { echo "bad root hash '$VHASH'"; cat /tmp/verity.out; exit 1; }
+          [ -n "$P3START" ] || { echo "missing p3 start"; cat /tmp/verity.out; exit 1; }
           APPEND="root=/dev/mapper/visorroot ro console=ttyS0 visor.verity=1 visor.verityhash=$VHASH"
-          timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file="$IMG",format=raw,snapshot=on             -display none -monitor none -serial file:build-verity-serial.log             -no-reboot || true
+          # verified boot: login prompt through the dm-verity mapper
+          timeout 300 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file="$IMG",format=raw,snapshot=on             -display none -monitor none -serial file:build-verity-serial.log             -no-reboot || true
           grep -aq "visor-verity: root VERIFIED" build-verity-serial.log             || { echo "VERITY: no verified marker"; tail -30 build-verity-serial.log; exit 1; }
           grep -aq "login:" build-verity-serial.log             || { echo "VERITY: no login prompt on verified root"; tail -30 build-verity-serial.log; exit 1; }
+          # tamper: corrupt the ROOT HASH BLOCK — the one block every boot
+          # reads (dm-verity verifies on read; a flip in free space proves
+          # nothing). The kernel must name the corruption and refuse boot.
           cp "$IMG" /tmp/tamper.img
-          OFF=$(( $(stat -c%s "$IMG") - 67108864 ))
-          printf 'X' | sudo dd of=/tmp/tamper.img bs=1 seek=$OFF conv=notrunc status=none
-          timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file=/tmp/tamper.img,format=raw,snapshot=on             -display none -monitor none -serial file:build-tamper-serial.log             -no-reboot || true
+          printf 'X' | sudo dd of=/tmp/tamper.img bs=1 seek=$((P3START*512+32)) conv=notrunc status=none
+          timeout 300 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file=/tmp/tamper.img,format=raw,snapshot=on             -display none -monitor none -serial file:build-tamper-serial.log             -no-reboot || true
           rm -f /tmp/tamper.img
-          grep -aq "visor-verity: VERIFICATION FAILED" build-tamper-serial.log             || { echo "TAMPER: no refusal marker"; tail -30 build-tamper-serial.log; exit 1; }
+          grep -aq "detected corruption" build-tamper-serial.log             || grep -aq "is corrupted" build-tamper-serial.log             || { echo "TAMPER: no kernel-named corruption"; tail -30 build-tamper-serial.log; exit 1; }
           if grep -aq "login:" build-tamper-serial.log; then echo "TAMPER: booted a tampered root!"; exit 1; fi
           echo "VERITY ROOT: verified boot green, tampered root refused"
       - name: Live-session smoke gate (desktop, no test flag)

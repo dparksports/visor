@@ -100,19 +100,22 @@ done
 # ---- phase 4: dm-verity root (verified boot + tamper refusal) -----------
 # it9: the initramfs local-block hook verifies the root against the
 # hashtree partition (p3, PARTLABEL=visor-hashtree); the root hash is
-# pinned by the append. Both boots park at a prompt (no self-poweroff),
-# so they run poll-and-kill. The tamper flip goes 64 MiB before EOF —
-# p2's tail (p3, 32 MiB, follows it; the flip stays inside the verified
-# root range without naming a partition start). A verity root that
-# boots tampered is worse than none.
+# pinned by the append. Both boots park at a prompt, so they run
+# poll-and-kill with login: as the success trigger. The tamper test
+# corrupts the ROOT HASH BLOCK (p3 start + 32) — dm-verity verifies on
+# READ, so a flip in unread free space proves nothing (round-10's
+# honest "booted a tampered root!"); the root hash block is the one
+# block every boot reads, and the kernel names the refusal itself.
 echo "== phase 4: dm-verity root =="
 HASHF="$S/${STEM}-verity-hash"
 [ -f "$HASHF" ] || { echo "local_verify: missing $HASHF"; exit 2; }
-VHASH=$(tr -d '\r\n' < "$HASHF")
+VHASH=$(sed -n 1p "$HASHF" | tr -d '\r\n')
+P3START=$(sed -n 2p "$HASHF" | tr -d '\r\n')
 [ "${#VHASH}" = 64 ] || { echo "local_verify: bad verity hash '$VHASH'"; exit 2; }
+[ -n "$P3START" ] || { echo "local_verify: missing p3 start in $HASHF"; exit 2; }
 VAPP="root=/dev/mapper/visorroot ro console=ttyS0 visor.verity=1 visor.verityhash=$VHASH"
 
-poll_boot() {  # <img> <log> <want-marker> <timeout-s> ; kills QEMU when seen
+poll_boot() {  # <img> <log> <marker> <timeout-s> ; kills QEMU when marker seen
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
   "$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
     -kernel "$KER" -initrd "$IRD" -append "$VAPP" \
@@ -125,25 +128,40 @@ poll_boot() {  # <img> <log> <want-marker> <timeout-s> ; kills QEMU when seen
     sleep 3; n=$((n+3))
   done
   kill "$QPID" 2>/dev/null
-  sleep 1; kill -9 "$QPID" 2>/dev/null
+  sleep 2
+  kill -9 "$QPID" 2>/dev/null
+  sleep 1
   grep -aq "$3" "$2" 2>/dev/null
 }
 
 VLOG=build/local-verify-verity.log
 rm -f "$VLOG"
 vok=1
-poll_boot "$IMG" "$VLOG" "visor-verity: root VERIFIED" 180 || { echo "VERITY: no verified marker"; vok=0; }
-grep -aq "login:" "$VLOG" || { echo "VERITY: no login prompt"; vok=0; }
+poll_boot "$IMG" "$VLOG" "login:" 240 \
+  || { echo "VERITY: no login prompt on the verified root"; vok=0; }
+grep -aq "visor-verity: root VERIFIED" "$VLOG" \
+  || { echo "VERITY: no verified marker"; vok=0; }
 
 TIMG="$IMG.tamper"
 TLOG=build/local-verify-tamper.log
 cp "$IMG" "$TIMG"
-OFF=$(( $(stat -c%s "$IMG") - 67108864 ))
-printf 'X' | dd of="$TIMG" bs=1 seek=$OFF conv=notrunc status=none
-poll_boot "$TIMG" "$TLOG" "visor-verity: VERIFICATION FAILED" 180 \
-  || { echo "TAMPER: no refusal marker"; vok=0; }
-grep -aq "login:" "$TLOG" && { echo "TAMPER: booted a tampered root!"; vok=0; }
+printf 'X' | dd of="$TIMG" bs=1 seek=$((P3START*512+32)) conv=notrunc status=none
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
+"$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
+  -kernel "$KER" -initrd "$IRD" -append "$VAPP" \
+  -drive "file=$TIMG,format=raw,snapshot=on" \
+  -display none -monitor none -serial "file:$TLOG" -net none &
+TPID=$!
+n=0
+while [ $n -lt 150 ]; do
+  if grep -aq "login:" "$TLOG" 2>/dev/null; then break; fi
+  sleep 3; n=$((n+3))
+done
+kill "$TPID" 2>/dev/null; sleep 2; kill -9 "$TPID" 2>/dev/null; sleep 1
 rm -f "$TIMG"
+grep -aq "detected corruption" "$TLOG" || grep -aq "is corrupted" "$TLOG" \
+  || { echo "TAMPER: no kernel-named corruption"; vok=0; }
+grep -aq "login:" "$TLOG" && { echo "TAMPER: booted a tampered root!"; vok=0; }
 [ "$vok" = 1 ] && echo "VERITY ROOT: PASS (verified boot + tamper refused)" \
               || { echo "VERITY ROOT: FAIL"; exit 1; }
 
