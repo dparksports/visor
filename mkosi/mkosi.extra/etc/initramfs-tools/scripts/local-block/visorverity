@@ -59,12 +59,13 @@ if [ -z "$ROOTDEV" ] || [ -z "$HASHDEV" ]; then
 fi
 
 # the mapper needs dm_mod + dm_verity (the hook ships them; load now —
-# module autoloading is not guaranteed this early). Round-7: dm-mod was
-# in the initrd yet the create still failed, and veritysetup's own error
-# text was being swallowed by >/dev/kmsg — errors go to the console now
-# so the next boot names the real failure.
+# module autoloading is not guaranteed this early). Round-9: no udev
+# here, so the /dev/mapper/control node may never appear on its own —
+# dmsetup mknodes is the canonical initramfs fix for libdevmapper's
+# "does not exist or access denied".
 modprobe dm_verity
 echo "visor-verity: modprobe rc=$?"
+[ -e /dev/mapper/control ] || dmsetup mknodes
 
 if veritysetup open "$ROOTDEV" "$HASHDEV" visorroot "$VHASH" \
 	--no-superblock --salt=deadbeef --hash-offset=0 >/dev/console 2>&1; then
@@ -73,5 +74,6 @@ if veritysetup open "$ROOTDEV" "$HASHDEV" visorroot "$VHASH" \
 fi
 
 echo "visor-verity: VERIFICATION FAILED — refusing to boot this root"
-# no mapper -> the root wait exhausts and panics: tamper-evident by boot
+echo "visor-verity: dump: root=$ROOTDEV hash=$HASHDEV"
+ls -la "$ROOTDEV" "$HASHDEV" /dev/mapper/ 2>&1
 exit 1

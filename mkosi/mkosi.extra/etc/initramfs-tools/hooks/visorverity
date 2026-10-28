@@ -26,6 +26,8 @@ esac
 # no mount, no loop needed in the initrd (round-5 lesson).
 copy_exec /usr/sbin/veritysetup
 copy_exec /usr/sbin/findfs
+# round-9: dmsetup mknodes creates /dev/mapper/control when udev is absent
+copy_exec /usr/sbin/dmsetup
 # round-6 lesson: the mapper CREATE failed ("Device visorroot does not
 # exist or access denied") — device-mapper and its verity target are
 # kernel modules and nothing else in this initrd pulls them in. The
