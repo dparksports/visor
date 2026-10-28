@@ -1486,3 +1486,69 @@ pin and the fix shipped green together (0b26dd4). Sequence
 status: revoke anomaly CLOSED, runner pinned; ESP/bootloader,
 dm-verity, broker DynamicUser, and Layer 3 UX remain queued -
 each is a heavy iteration that deserves a fresh window.
+
+### Day 10 — it8 SHIPPED: the image boots itself (ESP + systemd-boot + UKI)
+
+The bootloader migration landed in five gated rounds, every failure
+named by evidence, witnessed on the rig's own OVMF before anything
+touched a gate.
+
+- Round 1 — bootctl wants the binary IN the image: Bootable=yes died at
+  "Failed to resolve path /usr/lib/systemd/boot/efi under /buildroot".
+  bootctl --install-source=image reads systemd-boot from the image, and
+  Debian ships it in systemd-boot-efi — installed on the builder, absent
+  from the package list. One line in mkosi.conf.
+- Round 2 — the phantom section: the image built (ESP p1, 512 MiB;
+  root p2, GPT type Linux-root-x86-64, PARTLABEL root-x86-64) and OVMF
+  handed off to sd-boot, the UKI, the kernel — then serial went silent
+  after the EFI stub. The UKI's .cmdline was EMPTY: mkosi 25 recognizes
+  exactly Build, Config, Content, Distribution, Include, Output, Runtime,
+  UKIProfile, Validation — there is no [KernelCommandLine] section, and
+  the one this repo carried since G2 was silently ignored (dormant while
+  Bootable=no; the -kernel boots always supplied their own append). The
+  kernel had actually booted PRODUCT mode to a VGA desktop — alive,
+  silent, no poweroff. KernelCommandLine= now lives in [Content].
+- Round 3 — the 27-byte .cmdline: mkosi injects no root= of its own.
+  root=PARTLABEL=root-x86-64 is baked into the UKI — one root token for
+  UEFI self-boots and every -kernel boot alike.
+- Round 3.5 — the honest one: the re-probed UEFI boot came alive and
+  hung in a visor-broker restart storm. The -kernel boot reproduced it —
+  image regression, not UEFI. An offline root-diff (old image vs new)
+  named it in one look: firstboot and egress.sh shipped 0644 and
+  nftables was never enabled — my probe scaffold dropped the mkosi/
+  path prefix, so the choreography's chmods and service symlinks landed
+  in a junk dir while its inner sh (no set -e) built on happily.
+  wsl_setup's choreography had the same latent hole; both are set -e
+  now. A failed choreography step must kill the build, not ship it.
+- Round 4 — green twice: local_verify PASS via -kernel/PARTLABEL (226
+  MiB in use, live desktop witnessed) and the UEFI self-boot PASS:
+  OVMF → systemd-boot → UKI → kernel, 21 markers, G2 READY, g6.egressd
+  and g6.loop ok, self-poweroff at t=39 s, 239 MiB.
+- Round 5 — sfdisk's trailing comma: mk_appliance's new by-type lookup
+  ("no Linux root partition found", the GUID right there in the error)
+  — sfdisk -d writes type=GUID, with attrs behind a comma the regex
+  swallowed. Stripped; the G3 disk built and the FULL A/B cycle ran
+  green on the ESP image: A(v1) → update → B(v2) → rollback → A(v1).
+
+The sweep (one token, mounts by role): root=PARTLABEL=root-x86-64 in
+local_verify, live_smoke, rig_session, gate_g4, gate_g5, and CI's G2 +
+ro-root appends; the extraction dance mounts p1 (ESP: the loose
+vmlinuz) and p2 (root: the chroot-built initrd) by role in wsl_setup
+and in CI; mk_appliance picks the source root by GPT type (4F68BCE3),
+never by number; the G3 disk keeps its own GPT — roots stay sda1/sda2,
+the in-guest slot scripts untouched. The UEFI witness step in visor.yml
+is REQUIRED now, rig-proven, no longer vacuous.
+
+Infrastructure finds en route, all paid for: WSL's default 60-second
+vmIdleTimeout killed a detached G3 gate mid-boot and wiped /tmp with it
+(.wslconfig now pins vmIdleTimeout=-1 — the builder VM is long-gate
+infrastructure, not an interactive toy); pkill -f matched its own
+session's command line twice (cleanup lives in scripts now, patterns
+never in the caller's cmdline); and three QEMUs were found contending —
+the one-accelerated-VM rule is easy to violate from a wrapper, stale
+ones die by PID before any new boot.
+
+The boot leg's product posture is real: the disk carries its own boot
+chain and powers through the whole gate suite from firmware. Next in
+the queue per HANDOFF: dm-verity (VERITY-PLAN — the ESP now exists to
+pin per-slot hashes), broker DynamicUser, Layer 3 UX.

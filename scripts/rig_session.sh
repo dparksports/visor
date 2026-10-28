@@ -161,17 +161,19 @@ case "$cmd" in
     echo "booting visorOS live (no visor.test flag — desktop session, no poweroff)"
     echo "serial: $SESS/serial.log   monitor: telnet 127.0.0.1:$MONPORT"
     echo "stop cleanly: scripts/rig_session.sh down"
-    # MSYS path conversion mangles root=/dev/sda1 inside -append when qemu
-    # is exec'd from Git Bash (rehearsal find #1) — suppress it for this
-    # exec; every path we pass is relative to $SESS, qemu's cwd.
+    # MSYS path conversion mangles root=PARTLABEL=... inside -append when
+    # qemu is exec'd from Git Bash (rehearsal find #1) — suppress it for
+    # this exec; every path we pass is relative to $SESS, qemu's cwd.
     # (boot_test.py never hit this: python subprocess list-args bypass
     # the shell entirely.)
+    # it8: the ESP owns p1, root is p2 — PARTLABEL ends the device-number
+    # class (mkosi names the root partition root-x86-64).
     cd "$SESS" || exit 2
     MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
     exec "$QEMU" -machine q35 -m 2048 -smp 2 \
       -accel whpx -accel tcg \
       -kernel vmlinuz -initrd initrd \
-      -append "root=/dev/sda1 rw console=tty0 console=ttyS0" \
+      -append "root=PARTLABEL=root-x86-64 rw console=tty0 console=ttyS0" \
       -drive "file=visor-g2.img,format=raw$( [ "$PERSIST" = 1 ] || echo ,snapshot=on )" \
       $DISP -vga virtio -usb -device usb-tablet \
       -serial "file:serial.log" \

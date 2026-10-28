@@ -29,24 +29,17 @@ through journaled human decisions (`g6.egressd`).
 
 ## 2. Open items, in priority order
 
-### 2.1 ESP / bootloader migration (it8) — the big platform one
-- **What**: `mkosi.conf` `Bootable=no → yes` (image gains ESP + UKI),
-  then prove the firmware→systemd-boot→UKI→kernel handoff on the rig.
-- **Why**: product posture boots its own bootloader; the UEFI witness
-  step in `visor.yml` is soft (continue-on-error) and currently vacuous
-  with no ESP.
-- **Scope hints**: Debian trixie's bootctl has `kernel-identify`
-  (the old noble blocker is gone — the local build already runs it).
-  Windows QEMU bundles edk2 firmware (`edk2-x86_64-code.fd` under the
-  scoop qemu share) — a rig-side UEFI boot witness needs no new deps.
-- **Risks (known, scoped before)**: the ESP shifts partitions — root
-  moves off `sda1`, which every boot path hardcodes (`rig_session.sh`,
-  `local_verify.sh`, `wsl_setup.sh` extraction, CI gates, graft boots).
-  Plan the migration of `root=/dev/sda1` in one sweep, or label-based
-  (`root=LABEL=visorroot`) to end the class.
-- **First steps**: flip Bootable, local build, inspect `fdisk -l` of
-  the image, decide the root-device story, then a UEFI boot probe
-  before touching any gate.
+### 2.1 ESP / bootloader migration (it8) — **LANDED Day 10 (2026-10-27)**
+- Bootable=yes; the image ships ESP (p1) + systemd-boot + UKI, root at
+  p2 as PARTLABEL=root-x86-64 — the single root= token for the UKI and
+  every direct boot. UEFI witness REQUIRED in visor.yml; rig-proven
+  (OVMF → sd-boot → UKI → kernel, 21 markers, self-poweroff). G3 A/B
+  cycle green on the ESP image; mk_appliance selects root by GPT type.
+- Lessons that cost rounds: mkosi 25 has no [KernelCommandLine] section
+  (KernelCommandLine= lives in [Content]); mkosi injects no root= into
+  the UKI; bootctl --install-source=image needs systemd-boot-efi IN the
+  image; sfdisk -d writes type=GUID, — trailing comma and all.
+  See PROGRESS Day 10.
 
 ### 2.2 dm-verity (per docs/VERITY-PLAN.md)
 - The ro-root proof gate already passes (userspace alive on `ro`).

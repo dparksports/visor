@@ -181,8 +181,9 @@ def main():
             "-machine", f"q35,accel={args.accel}", "-m", "2048", "-smp", "2",
             "-no-reboot",
             "-kernel", args.kernel, "-initrd", args.initrd,
-            # product posture: no visor.test — the desktop session path
-            "-append", "root=/dev/sda1 rw console=tty0 console=ttyS0",
+            # product posture: no visor.test — the desktop session path.
+            # it8: ESP owns p1, root is p2; PARTLABEL beats device numbers.
+            "-append", "root=PARTLABEL=root-x86-64 rw console=tty0 console=ttyS0",
             "-drive", f"file={args.img},format=raw,snapshot=on",
             "-display", "none", "-vga", "virtio",
             "-serial", f"file:{serial_log}",
