@@ -226,21 +226,15 @@ jobs:
         run: |
           set -euo pipefail
           IMG=mkosi/visor-g2.img   # steps do not share shells — set locally
-          LOOP=$(sudo losetup -Pf --show "$IMG")
-          sudo veritysetup format --no-superblock --salt=deadbeef "${LOOP}p2" /tmp/visor-root.hashtree > /tmp/verity-format.log 2>&1
-          sudo losetup -d "$LOOP"
-          VHASH=$(awk "/Root hash/ {print \$3}" /tmp/verity-format.log | head -1)
-          [ ${#VHASH} = 64 ] || { echo "bad root hash"; cat /tmp/verity-format.log; exit 1; }
-          LOOP=$(sudo losetup -Pf --show "$IMG")
-          sudo mkdir -p /mnt/esp2 && sudo mount "${LOOP}p1" /mnt/esp2
-          sudo cp /tmp/visor-root.hashtree /mnt/esp2/visor-root.hashtree
-          sudo umount /mnt/esp2 && sudo losetup -d "$LOOP"
+          sudo chmod 666 "$IMG"
+          VHASH=$(sudo sh scripts/mk_verity.sh "$IMG")
+          [ ${#VHASH} = 64 ] || { echo "bad root hash '$VHASH'"; exit 1; }
           APPEND="root=/dev/mapper/visorroot ro console=ttyS0 visor.verity=1 visor.verityhash=$VHASH"
           timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file="$IMG",format=raw,snapshot=on             -display none -monitor none -serial file:build-verity-serial.log             -no-reboot || true
           grep -aq "visor-verity: root VERIFIED" build-verity-serial.log             || { echo "VERITY: no verified marker"; tail -30 build-verity-serial.log; exit 1; }
           grep -aq "login:" build-verity-serial.log             || { echo "VERITY: no login prompt on verified root"; tail -30 build-verity-serial.log; exit 1; }
           cp "$IMG" /tmp/tamper.img
-          OFF=$(( $(stat -c%s "$IMG") - 52428800 ))
+          OFF=$(( $(stat -c%s "$IMG") - 67108864 ))
           printf 'X' | sudo dd of=/tmp/tamper.img bs=1 seek=$OFF conv=notrunc status=none
           timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "$APPEND"             -drive file=/tmp/tamper.img,format=raw,snapshot=on             -display none -monitor none -serial file:build-tamper-serial.log             -no-reboot || true
           rm -f /tmp/tamper.img

@@ -21,11 +21,8 @@ esac
 
 . /usr/share/initramfs-tools/hook-functions
 
-# veritysetup (cryptsetup-bin ships it) + its libs
+# veritysetup (cryptsetup-bin ships it) + its libs, and device
+# resolution by PARTLABEL. The hashtree is a raw partition: no vfat,
+# no mount, no loop needed in the initrd (round-5 lesson).
 copy_exec /usr/sbin/veritysetup
-# device resolution + loop devices for the hashtree file on the ESP
 copy_exec /usr/sbin/findfs
-copy_exec /usr/sbin/losetup
-# ESP is vfat — usually a module, force it in
-manual_add_modules vfat fat
-manual_add_modules loop

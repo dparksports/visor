@@ -98,12 +98,13 @@ done
 [ "$uok" = 1 ] && echo "UEFI SELF-BOOT: PASS" || { echo "UEFI SELF-BOOT: FAIL"; exit 1; }
 
 # ---- phase 4: dm-verity root (verified boot + tamper refusal) -----------
-# it9: the initramfs local-block hook verifies the root against a
-# hashtree on the ESP; the root hash is pinned by the append. Both boots
-# park at a prompt (no self-poweroff), so they run poll-and-kill. The
-# tamper flip goes 50 MiB before EOF — p2 ends at the disk end (it8
-# layout), so the byte lands inside the verified range without naming a
-# partition start. A verity root that boots tampered is worse than none.
+# it9: the initramfs local-block hook verifies the root against the
+# hashtree partition (p3, PARTLABEL=visor-hashtree); the root hash is
+# pinned by the append. Both boots park at a prompt (no self-poweroff),
+# so they run poll-and-kill. The tamper flip goes 64 MiB before EOF —
+# p2's tail (p3, 32 MiB, follows it; the flip stays inside the verified
+# root range without naming a partition start). A verity root that
+# boots tampered is worse than none.
 echo "== phase 4: dm-verity root =="
 HASHF="$S/${STEM}-verity-hash"
 [ -f "$HASHF" ] || { echo "local_verify: missing $HASHF"; exit 2; }
@@ -137,7 +138,7 @@ grep -aq "login:" "$VLOG" || { echo "VERITY: no login prompt"; vok=0; }
 TIMG="$IMG.tamper"
 TLOG=build/local-verify-tamper.log
 cp "$IMG" "$TIMG"
-OFF=$(( $(stat -c%s "$IMG") - 52428800 ))
+OFF=$(( $(stat -c%s "$IMG") - 67108864 ))
 printf 'X' | dd of="$TIMG" bs=1 seek=$OFF conv=notrunc status=none
 poll_boot "$TIMG" "$TLOG" "visor-verity: VERIFICATION FAILED" 180 \
   || { echo "TAMPER: no refusal marker"; vok=0; }
