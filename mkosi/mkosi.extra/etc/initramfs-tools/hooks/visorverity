@@ -28,5 +28,6 @@ copy_exec /usr/sbin/veritysetup
 copy_exec /usr/sbin/findfs
 # round-6 lesson: the mapper CREATE failed ("Device visorroot does not
 # exist or access denied") — device-mapper and its verity target are
-# kernel modules and nothing else in this initrd pulls them in.
-manual_add_modules dm_mod dm_verity
+# kernel modules and nothing else in this initrd pulls them in. The
+# sha256 crypto family is dm-verity's hash backend.
+manual_add_modules dm_mod dm_verity sha256 sha256_generic

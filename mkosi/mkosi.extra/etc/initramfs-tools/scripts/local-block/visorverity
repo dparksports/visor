@@ -59,11 +59,15 @@ if [ -z "$ROOTDEV" ] || [ -z "$HASHDEV" ]; then
 fi
 
 # the mapper needs dm_mod + dm_verity (the hook ships them; load now —
-# module autoloading is not guaranteed this early)
-modprobe dm_verity 2>/dev/null || true
+# module autoloading is not guaranteed this early). Round-7: dm-mod was
+# in the initrd yet the create still failed, and veritysetup's own error
+# text was being swallowed by >/dev/kmsg — errors go to the console now
+# so the next boot names the real failure.
+modprobe dm_verity
+echo "visor-verity: modprobe rc=$?"
 
 if veritysetup open "$ROOTDEV" "$HASHDEV" visorroot "$VHASH" \
-	--no-superblock --salt=deadbeef --hash-offset=0 >/dev/kmsg 2>&1; then
+	--no-superblock --salt=deadbeef --hash-offset=0 >/dev/console 2>&1; then
 	echo "visor-verity: root VERIFIED, mapper ready"
 	exit 0
 fi
