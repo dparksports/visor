@@ -1,0 +1,123 @@
+# HANDOFF — open items for the next session
+
+Written at the close of Day 9 (main @ `12c15f4`, all gates green,
+`rig-latest` release current). Read this, then the last ~200 lines of
+`PROGRESS.md` for the freshest journal voice. The working cadence is
+standing: **one iteration at a time, commit + push per iteration, the
+witness must be green before anything lands.**
+
+---
+
+## 1. The machine you inherit (this Windows 11 host IS the CI)
+
+GitHub Actions is **billing-blocked** (account-level; user's lever:
+Settings → Billing & plans). Until it clears, local CI is the witness
+of record:
+
+| Piece | Command | Notes |
+|---|---|---|
+| Builder VM | `scripts/wsl_setup.sh` | WSL2 distro `visor-ci` (Debian trixie, mkosi 25.3). Syncs repo into `/root/visor`, builds image + extracts kernel/initrd, ships to `build/session/local-*`. Idempotent. |
+| Verifier | `scripts/local_verify.sh local` | Phase 1 marker boot (test+broker flags, ALL required markers + memory budget); phase 2 live-smoke product boot. |
+| Pre-push gate | `scripts/install_hooks.sh` (already installed) | Pushes to `main` rebuild + verify first. Docs-only diffs pass free. Bypass: `VISOR_SKIP_VERIFY=1` (journal it). `build/wsl/BUILT_COMMIT` = built-AND-verified marker. |
+| Release channel | `scripts/publish_release.sh` | Publishes witnessed builds to the `rig-latest` GitHub Release (image gzipped ~610 MiB; release assets skip the Actions quota). Refuses unwitnessed builds. |
+| Rig | `scripts/rig_session.sh up|shot|down` | Fetches `rig-latest` first, CI artifacts as fallback. QEMU/WHPX; one accelerated VM at a time (kill stale ones before launching). |
+
+Live-mode boots need no keystrokes anymore; the VT-activation
+regression is closed (5/5 self-activating boots). The egress ritual is
+complete and fully gated: grant opens the fence, revoke closes it, both
+through journaled human decisions (`g6.egressd`).
+
+## 2. Open items, in priority order
+
+### 2.1 ESP / bootloader migration (it8) — the big platform one
+- **What**: `mkosi.conf` `Bootable=no → yes` (image gains ESP + UKI),
+  then prove the firmware→systemd-boot→UKI→kernel handoff on the rig.
+- **Why**: product posture boots its own bootloader; the UEFI witness
+  step in `visor.yml` is soft (continue-on-error) and currently vacuous
+  with no ESP.
+- **Scope hints**: Debian trixie's bootctl has `kernel-identify`
+  (the old noble blocker is gone — the local build already runs it).
+  Windows QEMU bundles edk2 firmware (`edk2-x86_64-code.fd` under the
+  scoop qemu share) — a rig-side UEFI boot witness needs no new deps.
+- **Risks (known, scoped before)**: the ESP shifts partitions — root
+  moves off `sda1`, which every boot path hardcodes (`rig_session.sh`,
+  `local_verify.sh`, `wsl_setup.sh` extraction, CI gates, graft boots).
+  Plan the migration of `root=/dev/sda1` in one sweep, or label-based
+  (`root=LABEL=visorroot`) to end the class.
+- **First steps**: flip Bootable, local build, inspect `fdisk -l` of
+  the image, decide the root-device story, then a UEFI boot probe
+  before touching any gate.
+
+### 2.2 dm-verity (per docs/VERITY-PLAN.md)
+- The ro-root proof gate already passes (userspace alive on `ro`).
+  Next increments per the plan; veritysetup in-image, kernel cmdline
+  `dm=`; keep the marker contract style.
+
+### 2.3 Broker deep de-privileging
+- **Shipped**: the caged-root unit (ProtectSystem=strict, SystemCallFilter,
+  NoNewPrivileges...). **Open**: `DynamicUser` + an unprivileged run
+  worker — the audit's deeper half. Watch: StateDirectory ownership
+  (root:visor group-read contract the desktop tools depend on), the
+  run worker executing approved commands with reduced privilege.
+- Related: harnessOS issue #1 (decision socket) upstream — lands, and
+  the three sudo levers retire. That's upstream work in the harnessOS
+  repo; do not fork vendored code (BROKER-SEAM).
+
+### 2.4 Layer 3 UX → Layer 4
+- **Layer 3**: slide-in ask notifications (needs a notification daemon —
+  mako is not in the image; a package add + autostart wiring + ask→notify
+  hook from the egressd-style consumer pattern), an Agent Center app,
+  the visual timeline scrubber.
+- **Layer 4**: plain-language intent phrase-book.
+- The desktop is pixel-verified by `live_smoke.py` — extend its
+  assertions when new surfaces land (the Start-pill pattern:
+  calibrate on real captures, assert both directions).
+
+### 2.5 Rig drills (calm-window proofs)
+- Real hub-kill through the UI (live drill, persist boot for logs).
+- Real Windows install through the VM wizard (BYO-ISO; the product
+  shape — CI can never do this one).
+
+### 2.6 When Actions billing clears (user's lever)
+- Watch live-smoke's first CI run; remove its `continue-on-error`.
+- Verify the queued commits' CI (local gate has been the only witness).
+- Deliberate ubuntu-26 runner migration (currently pinned 24.04).
+- Revisit artifact strategy: `rig-latest` may stay the primary channel.
+
+## 3. Rituals — hard-won, all still standing
+
+1. **Evidence over theory**: every gate failure gets a dump that names
+   the cause (journal, daemon log, live state). Add the dump BEFORE the
+   second blind retry.
+2. **Line endings**: `.gitattributes` forces LF repo-wide; patch files
+   with **binary-mode writes only** (`open(path,'wb')` / Edit tool);
+   a text-mode write CRLF'd three files and a cleanup sweep then
+   stripped CR from binaries (restored from git; the sweep excludes
+   binaries now — keep it that way).
+3. **Exit status**: a piped command returns the pipe's status — `tee`
+   masked a dead clone and a dead build twice. `set -o pipefail` or
+   no pipe.
+4. **mkosi**: exits 0 over an existing output ("use --force") — always
+   `--force`; a local pipeline's caches are state to force or hash.
+5. **Exec bits**: extensionless sbin files miss `*.sh` chmods; bits are
+   set in the git index (`100755`) and choreographies chmod `sbin/*`.
+6. **Grafts (if ever needed again)**: pack `--owner=0 --group=0`, chown
+   after; host uid/gid once hijacked `/home/visor` silently.
+7. **MSYS**: QEMU `-append root=/dev/sda1` from Git Bash needs
+   `MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"` — the rig script has it;
+   ad-hoc launches forgot it twice.
+8. **Journal consumers** (egressd pattern): assume nothing about foreign
+   record shapes, advance offsets only past complete lines, never die on
+   someone else's data.
+9. **nft under contention**: cache-init races print ENOENT — retry with
+   backoff inside the fence wrapper; don't feed retry storms.
+10. **Verification boots are screendump-only**; any injected key is a
+    product action (closes the welcome card, writes state).
+11. **QEMU HMP**: Enter is `ret`; invalid key names drop silently; the
+    rig's keybind probes live in the journal (Day 8-9).
+
+## 4. Standing user levers
+
+- **Actions billing** (Settings → Billing) — the only blocker for CI.
+- `gh` token expires periodically; `gh auth login` when run checks fail
+  (git push uses separate credentials and keeps working).
