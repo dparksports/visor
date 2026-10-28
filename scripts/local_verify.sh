@@ -115,7 +115,18 @@ P3START=$(sed -n 2p "$HASHF" | tr -d '\r\n')
 [ -n "$P3START" ] || { echo "local_verify: missing p3 start in $HASHF"; exit 2; }
 VAPP="root=/dev/mapper/visorroot ro console=ttyS0 visor.verity=1 visor.verityhash=$VHASH"
 
+# the gate owns the machine's QEMUs while it runs — MSYS kill on Windows
+# PIDs proved unreliable (it8/it9: stale QEMUs held artifacts and froze
+# the next WHPX boot mid-kernel); taskkill by WINPID is deterministic
+kill_qemu() {
+  for w in $(ps -W 2>/dev/null | awk '/qemu-system-x86_64/ && !/awk/ {print $4}'); do
+    taskkill //F //PID "$w" >/dev/null 2>&1
+  done
+  sleep 1
+}
+
 poll_boot() {  # <img> <log> <marker> <timeout-s> ; kills QEMU when marker seen
+  kill_qemu
   MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
   "$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
     -kernel "$KER" -initrd "$IRD" -append "$VAPP" \
@@ -128,9 +139,7 @@ poll_boot() {  # <img> <log> <marker> <timeout-s> ; kills QEMU when marker seen
     sleep 3; n=$((n+3))
   done
   kill "$QPID" 2>/dev/null
-  sleep 2
-  kill -9 "$QPID" 2>/dev/null
-  sleep 1
+  kill_qemu
   grep -aq "$3" "$2" 2>/dev/null
 }
 
@@ -146,6 +155,7 @@ TIMG="$IMG.tamper"
 TLOG=build/local-verify-tamper.log
 cp "$IMG" "$TIMG"
 printf 'X' | dd of="$TIMG" bs=1 seek=$((P3START*512+32)) conv=notrunc status=none
+kill_qemu
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
 "$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
   -kernel "$KER" -initrd "$IRD" -append "$VAPP" \
@@ -157,7 +167,8 @@ while [ $n -lt 150 ]; do
   if grep -aq "login:" "$TLOG" 2>/dev/null; then break; fi
   sleep 3; n=$((n+3))
 done
-kill "$TPID" 2>/dev/null; sleep 2; kill -9 "$TPID" 2>/dev/null; sleep 1
+kill "$TPID" 2>/dev/null
+kill_qemu
 rm -f "$TIMG"
 grep -aq "detected corruption" "$TLOG" || grep -aq "is corrupted" "$TLOG" \
   || { echo "TAMPER: no kernel-named corruption"; vok=0; }
