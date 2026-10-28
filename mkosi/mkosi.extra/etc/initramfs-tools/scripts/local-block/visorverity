@@ -45,9 +45,9 @@ parse_vparam
 [ -n "$VISION" ] || exit 0
 [ -e /dev/mapper/visorroot ] && exit 0
 
-# initramfs sh is dash: no ${var:0:16} substring expansion (round-2 find
-# — "Bad substitution" on every local-block round, boot died in the wait)
-SHORT=$(printf '%s' "$VHASH" | cut -c1-16)
+# initramfs sh is dash with a busybox that lacks cut (round-2/4 finds:
+# ${var:0:16} is a bash-ism; cut: not found) — printf %.16s is builtin
+SHORT=$(printf '%.16s' "$VHASH")
 echo "visor-verity: opening verified root (hash=${SHORT}...)"
 
 ROOTDEV=$(findfs PARTLABEL=root-x86-64 2>/dev/null)
@@ -58,7 +58,10 @@ if [ -z "$ROOTDEV" ] || [ -z "$ESPDEV" ]; then
 fi
 
 mkdir -p /visor-esp
-mount -t vfat -o ro "$ESPDEV" /visor-esp 2>/dev/null || true
+if ! mount -t vfat -o ro "$ESPDEV" /visor-esp 2>/dev/null; then
+	echo "visor-verity: ESP mount failed ($ESPDEV)"
+	exit 0            # maybe the module is still loading; next round retries
+fi
 if [ ! -f /visor-esp/visor-root.hashtree ]; then
 	echo "visor-verity: hashtree missing on ESP"
 	exit 1
