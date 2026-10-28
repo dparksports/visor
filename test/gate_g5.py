@@ -33,7 +33,8 @@ def main() -> int:
                   file=sys.stderr)
             return 2
 
-    append = "root=/dev/sda1 rw console=ttyS0 visor.test=1 visor.brokertest=1"
+    # it8: ESP owns p1, root is p2 — PARTLABEL ends the device-number class
+    append = "root=PARTLABEL=root-x86-64 rw console=ttyS0 visor.test=1 visor.brokertest=1"
     cmd = ["timeout", str(BOOT_TIMEOUT), "qemu-system-x86_64",
            "-machine", "q35", "-m", "2048", "-smp", "2", "-accel", "tcg",
            "-kernel", KERNEL, "-initrd", INITRD, "-append", append,

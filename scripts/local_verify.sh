@@ -33,10 +33,11 @@ PY=python3; "$PY" -c "import sys" >/dev/null 2>&1 || PY=python
 
 # ---- phase 1: marker boot (test mode powers the guest off) -------------
 echo "== phase 1: marker boot =="
+# it8: the ESP owns p1, root is p2 — PARTLABEL ends the device-number class
 MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
 "$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
   -kernel "$KER" -initrd "$IRD" \
-  -append "root=/dev/sda1 rw console=ttyS0 visor.test=1 visor.brokertest=1" \
+  -append "root=PARTLABEL=root-x86-64 rw console=ttyS0 visor.test=1 visor.brokertest=1" \
   -drive "file=$IMG,format=raw,snapshot=on" \
   -display none -monitor none -serial "file:$LOG" -net none
 echo "serial: $(wc -c <"$LOG") bytes"

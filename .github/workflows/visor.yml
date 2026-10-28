@@ -135,8 +135,11 @@ jobs:
           ls -la "$IMG"
           sudo chmod 644 "$IMG" || true
           LOOP=$(sudo losetup -Pf --show "$IMG")
-          sudo mkdir -p /mnt/visor
-          sudo mount "${LOOP}p1" /mnt/visor
+          # it8: p1 is the ESP (loose vmlinuz; kernel lives in the UKI),
+          # p2 is the root — mount by role, never by number.
+          sudo mkdir -p /mnt/esp /mnt/visor
+          sudo mount "${LOOP}p1" /mnt/esp
+          sudo mount "${LOOP}p2" /mnt/visor
           # G4 guest assets: the boot leg's kernel + busybox initramfs boot
           # INSIDE the image under nested emulation (fence = -net none).
           python3 scripts/fetch_assets.py kernel >/dev/null 2>&1 || true
@@ -145,24 +148,27 @@ jobs:
           sudo mkdir -p /mnt/visor/var/lib/visor-vm
           sudo cp build/vmlinuz /mnt/visor/var/lib/visor-vm/vmlinuz
           sudo cp build/guest-initramfs.cpio.gz /mnt/visor/var/lib/visor-vm/guest-initramfs.cpio.gz
-          # mkosi sets INITRD=No when Bootable=no — generate the initrd here
-          # so the image can boot via qemu -kernel. Same chroot, same kernel.
+          # the -kernel boot paths need loose kernel+initrd: vmlinuz comes
+          # from the ESP (staged into /boot so update-initramfs sees a
+          # complete kernel set), the initrd is built in the same chroot.
+          sudo cp /mnt/esp/vmlinuz-* /tmp/visor-vmlinuz
+          sudo cp /mnt/esp/vmlinuz-* /mnt/visor/boot/
           sudo mount -t proc proc /mnt/visor/proc
           sudo mount -t sysfs sys /mnt/visor/sys
           sudo mount -o bind /dev /mnt/visor/dev
           sudo chroot /mnt/visor /usr/sbin/update-initramfs -c -k all
           sudo umount /mnt/visor/dev /mnt/visor/sys /mnt/visor/proc
-          sudo cp /mnt/visor/boot/vmlinuz-* /tmp/visor-vmlinuz
           sudo cp /mnt/visor/boot/initrd.img-* /tmp/visor-initrd
           sudo chmod 644 /tmp/visor-vmlinuz /tmp/visor-initrd
           sudo umount /mnt/visor
+          sudo umount /mnt/esp
           sudo losetup -d "$LOOP"
           timeout 300 qemu-system-x86_64 \
             -machine q35 -m 2048 -smp 2 \
             -accel tcg \
             -kernel /tmp/visor-vmlinuz \
             -initrd /tmp/visor-initrd \
-            -append "root=/dev/sda1 rw console=ttyS0 visor.test=1" \
+            -append "root=PARTLABEL=root-x86-64 rw console=ttyS0 visor.test=1" \
             -drive file="$IMG",format=raw \
             -display none -monitor none \
             -serial file:build-g2-serial.log \
@@ -191,12 +197,10 @@ jobs:
           [ "$IN_USE" -lt 512 ] || { echo "G2: memory budget exceeded"; ok=0; }
           [ "$ok" = 1 ] && echo "GATE G2: PASS" || { echo "GATE G2: FAIL"; exit 1; }
       - name: UEFI boot proof (systemd-boot -> UKI -> kernel handoff)
-        continue-on-error: true   # soft until Bootable=yes proves green (it8)
-        # The image now carries its own ESP + UKI (Bootable=yes). Boot it
-        # under OVMF with NO -kernel: if the serial log shows the kernel's
-        # own banner, the bootloader chain handed off end to end. Product
-        # posture — no test flag, so the guest boots toward the live
-        # desktop; we witness the handoff and stop the VM.
+        # it8: REQUIRED — proven on the rig (OVMF 4M + WHPX, rig journal
+        # Day 10). The image carries its own ESP + UKI; boot it with NO
+        # -kernel and witness the whole chain on serial. The UKI's baked
+        # cmdline runs test mode, so the guest also self-powers-off.
         run: |
           set -euo pipefail
           OVMF_CODE=$(ls /usr/share/OVMF/OVMF_CODE*.fd 2>/dev/null | head -1)
@@ -219,7 +223,7 @@ jobs:
         run: |
           set -euo pipefail
           IMG=mkosi/visor-g2.img   # steps do not share shells — set locally
-          timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "root=/dev/sda1 ro console=ttyS0"             -drive file="$IMG",format=raw             -display none -monitor none -serial file:build-ro-serial.log             -no-reboot || true
+          timeout 240 qemu-system-x86_64             -machine q35 -m 2048 -smp 2 -accel tcg             -kernel /tmp/visor-vmlinuz -initrd /tmp/visor-initrd             -append "root=PARTLABEL=root-x86-64 ro console=ttyS0"             -drive file="$IMG",format=raw             -display none -monitor none -serial file:build-ro-serial.log             -no-reboot || true
           grep -aq "login:" build-ro-serial.log             && echo "RO ROOT: userspace alive on a read-only root"             || { echo "RO ROOT: no login prompt"; tail -30 build-ro-serial.log; exit 1; }
       - name: Live-session smoke gate (desktop, no test flag)
         # The five-for-five gate: login, render paths, the exec environment

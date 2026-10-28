@@ -31,6 +31,8 @@ META_SECTORS = 2048        # 1 MiB flag partition
 CHUNK = 4 << 20
 
 LINUX_TYPE = "0fc63daf-8483-4772-8e79-3d69d8477de4"
+ROOT_X86_64_TYPE = "4f68bce3-e8cd-4db1-96e7-fbcaf984b709"  # Linux root x86-64
+ESP_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 DATA_TYPE = "ebd0a0a2-b9e5-4433-87c0-68b6a7c99d6b"   # Windows basic data
 
 
@@ -50,9 +52,26 @@ def parse_source_partitions(img: str) -> dict:
                 "size": int(m.group(4)),
                 "type": m.group(5),
             }
-    if 1 not in parts:
-        raise SystemExit(f"no partition 1 found in {img}:\n{out}")
+    if not parts:
+        raise SystemExit(f"no partitions found in {img}:\n{out}")
     return parts
+
+
+def find_root_partition(parts: dict) -> dict:
+    """The root filesystem partition, by GPT type — never by number.
+
+    it8: the source image carries an ESP (p1) + root (p2, type Linux root
+    x86-64). Selecting p1 by number would copy the ESP into the A/B slots;
+    selecting by type survives any future partition reshuffle.
+    """
+    for num in sorted(parts):
+        if parts[num]["type"].lower() == ROOT_X86_64_TYPE:
+            return parts[num]
+    for num in sorted(parts):
+        if parts[num]["type"].lower() == LINUX_TYPE:
+            return parts[num]
+    raise SystemExit("no Linux root partition found in source image "
+                     f"(types: {[p['type'] for p in parts.values()]})")
 
 
 def copy_range(src_file, dst_file, src_off: int, dst_off: int, length: int):
@@ -73,7 +92,7 @@ def main() -> int:
     os.makedirs(BUILD, exist_ok=True)
 
     parts = parse_source_partitions(src)
-    root = parts[1]
+    root = find_root_partition(parts)
     root_bytes = root["size"] * SECTOR
     print(f"[mk-appliance] source root partition: start={root['start']} "
           f"size={root['size']} sectors ({root_bytes >> 20} MiB)")
