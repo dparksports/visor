@@ -67,8 +67,13 @@ modprobe dm_verity
 echo "visor-verity: modprobe rc=$?"
 [ -e /dev/mapper/control ] || dmsetup mknodes
 
-if veritysetup open "$ROOTDEV" "$HASHDEV" visorroot "$VHASH" \
-	--no-superblock --salt=deadbeef --hash-offset=0 >/dev/console 2>&1; then
+# veritysetup open <data_device> <name> <hash_device> [<root_hash>] —
+# name BEFORE hash device (round-9 find: the swap made cryptsetup parse
+# the mapper name as the hash device file, "does not exist or access
+# denied" with rc=4 on every boot; verify <data> <hash> <roothash> has
+# them the other way, which is why verify passed while open failed).
+if veritysetup open "$ROOTDEV" visorroot "$HASHDEV" "$VHASH" \
+	--no-superblock --salt=deadbeef >/dev/console 2>&1; then
 	echo "visor-verity: root VERIFIED, mapper ready"
 	exit 0
 fi
