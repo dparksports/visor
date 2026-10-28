@@ -53,13 +53,22 @@ def save(path, data, mode=0o600):
 def fence(action, dest):
     """apply through the existing lever - one primitive, one truth. An
     exception here must surface as a failed apply (logged, retried),
-    never as a dead daemon (the VM repro find)."""
-    try:
-        r = subprocess.run([LEVER, action, dest], capture_output=True,
-                           text=True, timeout=30)
-    except Exception as e:                       # noqa: BLE001
-        return False, repr(e)
-    return r.returncode == 0, r.stderr.strip()
+    never as a dead daemon. nft's cache initialization races concurrent
+    ruleset changes (ENOENT under contention - the boot that named it),
+    so transient failures retry internally with backoff instead of
+    feeding the outer loop's retry storm."""
+    err = ""
+    for attempt in range(3):
+        try:
+            r = subprocess.run([LEVER, action, dest], capture_output=True,
+                               text=True, timeout=30)
+        except Exception as e:                   # noqa: BLE001
+            return False, repr(e)
+        if r.returncode == 0:
+            return True, ""
+        err = r.stderr.strip()
+        time.sleep(0.5 * (attempt + 1))
+    return False, err
 
 
 def park_asks():
@@ -171,7 +180,7 @@ def main():
         # waiting decision outlives the watcher's window. When work is
         # pending, poll like it matters.
         pending = load(PENDING, {})
-        time.sleep(0.25 if pending else 2)
+        time.sleep(0.5 if pending else 2)
 
 
 if __name__ == "__main__":
