@@ -11,7 +11,7 @@ on:
 
 jobs:
   boot-leg-ubuntu:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -74,7 +74,7 @@ jobs:
   appliance-image:
     # G2 — full desktop image: build with mkosi, boot it in QEMU,
     # assert the G2 markers AND the memory budget. REQUIRED since green.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       # the gallery commit-back pushes to the repo as visor-ci
       contents: write

@@ -1465,3 +1465,11 @@ pending (2 s idle otherwise), the gate's window tolerates 30 s of
 load, and the FULL fence-close assertion is re-armed and green:
 grant opens the fence, revoke closes it, both through journaled
 human decisions. The owner ritual is complete.
+
+### Day 9 — runner pinned: ubuntu-latest's 26 migration is live (Oct 19)
+
+The runner-image migration warning has been in every Actions log;
+the date has passed. All three jobs pin to ubuntu-24.04 - the
+environment every green run in the journal was born on. A
+deliberate 26 migration becomes its own iteration when CI returns
+(billing lever still with the user), not a surprise under our feet.
