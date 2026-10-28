@@ -148,6 +148,15 @@ fi
 # ---- G5: harnessOS broker leg — the trust kernel runs IN-IMAGE ----
 # The three-beat demo is the exit criterion: real child process, real
 # SIGKILL, resume from the journal, chain verified (upstream contract).
+# it10: the broker itself must NOT be root — the security property is a
+# witnessed marker, not a unit comment.
+BPID=$(pgrep -f 'harness_cli.py watch' | head -1)
+BUID=$(ps -o uid= -p "${BPID:-0}" 2>/dev/null | tr -d ' ')
+if [ -n "$BPID" ] && [ -n "$BUID" ] && [ "$BUID" != "0" ]; then
+  mark "g5.broker_nonroot ok (uid=$BUID)"
+else
+  mark "g5.broker_nonroot fail (pid=${BPID:-none} uid=${BUID:-none})"; FAIL=1
+fi
 if [ -f /opt/harnessOS/demo/three_beats.py ] \
    && grep -q 'visor.brokertest=1' /proc/cmdline 2>/dev/null; then
   cd /opt/harnessOS

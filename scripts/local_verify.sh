@@ -50,7 +50,7 @@ ok=1
 for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
          "g2.nft_default_drop ok" "g2.loginbin ok" "g2.compositor ok" \
          "g2.waybar ok" "g2.autostart ok" "g2.screenshot ok" \
-         "g5.three_beats ok" "g5.chain_ok" \
+         "g5.three_beats ok" "g5.chain_ok" "g5.broker_nonroot ok" \
          "g6.review ok" "g6.perms ok" "g6.loop ok" "g6.timeline ok" \
          "g6.consent ok" "g6.kill ok" "g6.egress ok" "g6.vm ok" \
          "g6.store ok" "g6.discover ok" "g6.egressd ok" \
