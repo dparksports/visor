@@ -1650,3 +1650,32 @@ the broker unit's StateDirectory group-read contract feeds the g6
 perms/review markers, and the run-worker privilege drop touches the
 harnessOS exec path — upstream seam territory (BROKER-SEAM rule 2),
 propose, never fork.
+
+### Day 11 — it10 SHIPPED: the broker loses root (DynamicUser)
+
+The audit's deeper half, broker side: visor-broker runs as an ephemeral
+dynamic user — no persistent account, a fresh uid each start
+(g5.broker_nonroot ok (uid=63734) on the witnessed boot), the full cage
+intact. Caged root became caged nobody.
+
+The load-bearing question was answered by a two-minute rig probe BEFORE
+any build round: systemd 257 with DynamicUser chowns the whole state
+tree to the dynamic uid (and back to 65534 on stop) — never to a
+supplementary group. The desktop's group-read contract therefore rides
+two legs: broker files carry umask-022 modes, so the desktop user reads
+them via the others bits (equivalent on this single-user appliance),
+and SupplementaryGroups=visor keeps legacy root:visor group-only files
+readable. Round 1 came green on all four phases — the probe-first
+design paid for itself.
+
+The no-root property is a WITNESSED MARKER now, not a unit comment:
+g2check asserts the broker uid is non-zero every boot; local_verify
+phase 1 and gate_g5 grep it with the rest. If any future change quietly
+re-rootes the broker, the boot goes red.
+
+Scope honesty: run WORKERS keep the submitter's power (root in the
+gates) — reducing that means changing the harnessOS exec path, which is
+upstream seam territory (BROKER-SEAM rule 2, propose-never-fork); the
+decision socket (issue #1) retires the sudo levers the same way. The
+sudo levers themselves still run as root by design — that is the
+validated-raise surface.
