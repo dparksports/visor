@@ -44,9 +44,10 @@ gates + gallery).
 1. **The real G6**: the author's daily-driver session on hardware —
    docs/DAILY-DRIVER.md is the checklist; journal the session in
    PROGRESS.md and move the ladder row to DONE.
-2. Bootloader story (G3.1): replace extract-kernel boot with a real
-   bootloader once the toolchain has systemd 256+ (Bootable=yes) or
-   extlinux.
+2. Bootloader story (G3.1): **DONE 2026-10-27 (it8)** — Bootable=yes,
+   the image carries ESP + systemd-boot + UKI; root=PARTLABEL=
+   root-x86-64 is the one root token (UKI + every -kernel boot);
+   UEFI witness REQUIRED and rig-proven (PROGRESS Day 10).
 3. Desktop-compromise hardening: a broker-owned decision socket instead
    of sudo levers is an upstream protocol proposal (BROKER-SEAM rule 2) —
    propose, don't fork.

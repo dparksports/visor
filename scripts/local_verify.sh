@@ -1,12 +1,14 @@
 #!/bin/sh
 # local_verify.sh — the local-CI witness for a built appliance image.
-# Two phases, both on this machine's QEMU:
+# Three phases, all on this machine's QEMU:
 #   1. MARKER BOOT: visor.test=1 + visor.brokertest=1, one boot, all the
 #      CI-required markers (g2.*, g5.*, g6.*) grepped off the serial log.
 #      The guest powers itself off (test mode); -no-reboot ends QEMU.
 #   2. LIVE-SMOKE: product-mode boot via scripts/live_smoke.py — desktop,
 #      taskbar with modules + Start pill, welcome card, one key closes it.
-# Green only when both pass.
+#   3. UEFI SELF-BOOT (it8): OVMF -> systemd-boot -> UKI -> kernel, no
+#      -kernel — the product posture; test mode baked in the UKI powers
+#      itself off. Green only when all three pass.
 #
 # Usage: scripts/local_verify.sh [artifact-stem]   (default: local)
 #   i.e. build/session/local-visor-g2.img, local-vmlinuz, local-initrd
@@ -66,4 +68,30 @@ echo "== phase 2: live smoke =="
   --accel whpx:tcg --monitor-telnet 4449 \
   --out build/local-verify-live || exit 1
 
-echo "LOCAL VERIFY: PASS — markers green, live desktop witnessed"
+# ---- phase 3: UEFI self-boot (firmware -> sd-boot -> UKI -> kernel) -----
+# it8: the product posture — the disk boots ITSELF, no -kernel. The UKI's
+# baked cmdline runs test mode, so the guest runs the gates and powers
+# itself off. OVMF pair staged from the builder VM (no x86_64 vars file
+# ships with scoop's qemu).
+echo "== phase 3: UEFI self-boot =="
+OVMF_DIR=build/ovmf
+if [ ! -f "$OVMF_DIR/OVMF_CODE_4M.fd" ] || [ ! -f "$OVMF_DIR/OVMF_VARS_4M.fd" ]; then
+  wsl.exe -d visor-ci -u root -e sh -c \
+    "mkdir -p '$PWD'/$OVMF_DIR 2>/dev/null; cp /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd '$PWD'/$OVMF_DIR/" \
+    || { echo "local_verify: OVMF pair missing and copy from visor-ci failed"; exit 2; }
+fi
+cp "$OVMF_DIR/OVMF_VARS_4M.fd" build/session/uefi-vars.fd
+ULOG=build/local-verify-uefi.log
+MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*" \
+"$QEMU" -machine q35 -m 2048 -smp 2 -accel whpx -accel tcg -no-reboot \
+  -drive if=pflash,format=raw,readonly=on,file="$OVMF_DIR/OVMF_CODE_4M.fd" \
+  -drive if=pflash,format=raw,file=build/session/uefi-vars.fd \
+  -drive "file=$IMG,format=raw,snapshot=on" \
+  -display none -monitor none -serial "file:$ULOG" -net none || true
+uok=1
+for m in "Linux version" "VISOR G2 HARDENING PASS" "VISOR G2 READY" "g6.egressd ok" "reboot: Power down"; do
+  grep -aq "$m" "$ULOG" || { echo "UEFI: MISSING: $m"; uok=0; }
+done
+[ "$uok" = 1 ] && echo "UEFI SELF-BOOT: PASS" || { echo "UEFI SELF-BOOT: FAIL"; exit 1; }
+
+echo "LOCAL VERIFY: PASS — markers green, live desktop witnessed, UEFI self-boot witnessed"
