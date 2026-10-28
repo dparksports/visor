@@ -1452,3 +1452,16 @@ offset swallow, and a sed-mangled gate check denying a journaled
 decision. The revoke's fence-close assertion stays scoped out
 with per-pass flight data armed - one boot names frozen-vs-blind
 - and the release (rig-latest) carries the verified build.
+
+### Day 9 — revoke anomaly CLOSED: CPU starvation, named by its own flight data
+
+One boot, as promised. The unconditional flight tail showed loop
+gaps (5.67 -> 15.67 with zero passes) tracking the gate's heavy
+sections exactly - the daemon's 2 s idle sleeps stretched to 10 s
+on the loaded 2-vCPU guest, and a revoke decision landing in a
+busy window outlived the watcher. Not frozen, not blind:
+starved. The daemon now polls at 4 Hz whenever anything is
+pending (2 s idle otherwise), the gate's window tolerates 30 s of
+load, and the FULL fence-close assertion is re-armed and green:
+grant opens the fence, revoke closes it, both through journaled
+human decisions. The owner ritual is complete.
