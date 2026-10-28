@@ -45,8 +45,10 @@ parse_vparam
 [ -n "$VISION" ] || exit 0
 [ -e /dev/mapper/visorroot ] && exit 0
 
-echo "visor-verity: opening verified root (hash=${VHASH:0:16}...)" > /dev/kmsg 2>/dev/null \
-	|| echo "visor-verity: opening verified root (hash=${VHASH:0:16}...)"
+# initramfs sh is dash: no ${var:0:16} substring expansion (round-2 find
+# — "Bad substitution" on every local-block round, boot died in the wait)
+SHORT=$(printf '%s' "$VHASH" | cut -c1-16)
+echo "visor-verity: opening verified root (hash=${SHORT}...)"
 
 ROOTDEV=$(findfs PARTLABEL=root-x86-64 2>/dev/null)
 ESPDEV=$(findfs PARTLABEL=esp 2>/dev/null)
