@@ -58,6 +58,10 @@ if [ -z "$ROOTDEV" ] || [ -z "$HASHDEV" ]; then
 	exit 0            # next local-block round; devices may still be probing
 fi
 
+# the mapper needs dm_mod + dm_verity (the hook ships them; load now —
+# module autoloading is not guaranteed this early)
+modprobe dm_verity 2>/dev/null || true
+
 if veritysetup open "$ROOTDEV" "$HASHDEV" visorroot "$VHASH" \
 	--no-superblock --salt=deadbeef --hash-offset=0 >/dev/kmsg 2>&1; then
 	echo "visor-verity: root VERIFIED, mapper ready"
