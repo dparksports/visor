@@ -1473,3 +1473,16 @@ the date has passed. All three jobs pin to ubuntu-24.04 - the
 environment every green run in the journal was born on. A
 deliberate 26 migration becomes its own iteration when CI returns
 (billing lever still with the user), not a surprise under our feet.
+
+### Day 9 close — one more race, paid for by the fix it followed
+
+The runner-pin push exposed a flake the 4 Hz cadence itself fed:
+nft's cache initialization races concurrent ruleset changes and
+reports ENOENT - the gate's own adds and the daemon's retry storm
+contended, and a boot went red that the same code had passed an
+hour before. fence() now retries internally with backoff (races
+are transient), the pending poll dropped to 2 Hz, and both the
+pin and the fix shipped green together (0b26dd4). Sequence
+status: revoke anomaly CLOSED, runner pinned; ESP/bootloader,
+dm-verity, broker DynamicUser, and Layer 3 UX remain queued -
+each is a heavy iteration that deserves a fresh window.
