@@ -11,7 +11,23 @@
 # dies in the wait: the machine refuses to boot compromised.
 #
 # Idempotent per invocation (the loop calls us more than once).
-VISION=""
+PREREQ=""
+
+prereqs()
+{
+	echo "$PREREQ"
+}
+
+# initramfs-tools queries every script with "prereqs" at BUILD time —
+# answer and exit before touching the runtime-only environment below
+# (the round-1 build warning: no prereqs boilerplate, the query fell
+# through to . /scripts/functions inside the build chroot).
+case "$1" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
 
 . /scripts/functions
 
