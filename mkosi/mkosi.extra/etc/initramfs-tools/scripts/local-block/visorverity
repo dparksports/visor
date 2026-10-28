@@ -1,0 +1,63 @@
+#!/bin/sh
+# visorverity — local-block script: open the dm-verity root before wait.
+#
+# local-block scripts run repeatedly inside scripts/local's root-device
+# wait loop — the designed place to CREATE the device the cmdline names.
+# Boots with visor.verity=1 wait for /dev/mapper/visorroot, which this
+# script assembles: root partition (PARTLABEL=root-x86-64) verified
+# against a hashtree file on the ESP, root hash pinned on the cmdline
+# (visor.verityhash=), fixed hex salt. Tampered root OR tampered
+# hashtree -> veritysetup refuses, the mapper never appears, the boot
+# dies in the wait: the machine refuses to boot compromised.
+#
+# Idempotent per invocation (the loop calls us more than once).
+VISION=""
+
+. /scripts/functions
+
+parse_vparam()
+{
+	for p in $(cat /proc/cmdline); do
+		case "$p" in
+		visor.verity=1)   VISION=1 ;;
+		visor.verityhash=*) VHASH="${p#visor.verityhash=}" ;;
+		esac
+	done
+}
+
+parse_vparam
+[ -n "$VISION" ] || exit 0
+[ -e /dev/mapper/visorroot ] && exit 0
+
+echo "visor-verity: opening verified root (hash=${VHASH:0:16}...)" > /dev/kmsg 2>/dev/null \
+	|| echo "visor-verity: opening verified root (hash=${VHASH:0:16}...)"
+
+ROOTDEV=$(findfs PARTLABEL=root-x86-64 2>/dev/null)
+ESPDEV=$(findfs PARTLABEL=esp 2>/dev/null)
+if [ -z "$ROOTDEV" ] || [ -z "$ESPDEV" ]; then
+	echo "visor-verity: waiting for devices (root=${ROOTDEV:-?} esp=${ESPDEV:-?})"
+	exit 0            # next local-block round; devices may still be probing
+fi
+
+mkdir -p /visor-esp
+mount -t vfat -o ro "$ESPDEV" /visor-esp 2>/dev/null || true
+if [ ! -f /visor-esp/visor-root.hashtree ]; then
+	echo "visor-verity: hashtree missing on ESP"
+	exit 1
+fi
+
+HASHLOOP=$(losetup -f --show -r /visor-esp/visor-root.hashtree 2>/dev/null)
+if [ -z "$HASHLOOP" ]; then
+	echo "visor-verity: hashtree loop attach failed"
+	exit 1
+fi
+
+if veritysetup open "$ROOTDEV" "$HASHLOOP" visorroot "$VHASH" \
+	--no-superblock --salt=deadbeef --hash-offset=0 >/dev/kmsg 2>&1; then
+	echo "visor-verity: root VERIFIED, mapper ready"
+	exit 0
+fi
+
+echo "visor-verity: VERIFICATION FAILED — refusing to boot this root"
+# no mapper -> the root wait exhausts and panics: tamper-evident by boot
+exit 1

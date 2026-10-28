@@ -84,6 +84,7 @@ run 'cd /root/visor && sh -c "
   set -eo pipefail
   chmod +x mkosi/mkosi.extra/usr/local/sbin/* mkosi/mkosi.extra/usr/local/bin/* >/dev/null 2>&1
   chmod +x mkosi/mkosi.extra/etc/skel/.local/bin/* mkosi/mkosi.extra/etc/skel/.config/waybar/visor-module.sh mkosi/mkosi.extra/etc/skel/.config/visor/waybar-style.py
+  chmod +x mkosi/mkosi.extra/etc/initramfs-tools/hooks/* mkosi/mkosi.extra/etc/initramfs-tools/scripts/local-block/*
   W=mkosi/mkosi.extra/etc/systemd/system/multi-user.target.wants
   mkdir -p \$W
   ln -sf ../visor-g2check.service  \$W/visor-g2check.service
@@ -120,7 +121,22 @@ run 'cd /root/visor/mkosi && sh -c "
   umount /mnt/esp; losetup -d \$LOOP
   ls -la /root/local-vmlinuz /root/local-initrd
 "' || { echo "kernel extraction failed (loop devices?)"; exit 2; }
-run "set -e; mkdir -p '$REPO_V'/build/session; cd /root/visor/mkosi; cp -L visor-g2.img '$REPO_V'/build/session/local-visor-g2.img; cp /root/local-vmlinuz '$REPO_V'/build/session/local-vmlinuz; cp /root/local-initrd '$REPO_V'/build/session/local-initrd; ls -la '$REPO_V'/build/session/local-*" \
+
+# 6b. it9: dm-verity hashtree over the pristine root (never mounted in
+#     this phase); the hashtree rides the ESP, the root hash ships to
+#     build/session for the verify boots. Fixed salt -> reproducible.
+run 'cd /root/visor/mkosi && sh -c "
+  set -e
+  LOOP=\$(losetup -Pf --show visor-g2.img)
+  veritysetup format --no-superblock --salt=deadbeef \${LOOP}p2 /root/visor-root.hashtree > /root/verity-format.log 2>&1
+  awk \""/Root hash/ {print \\\$3}"\" /root/verity-format.log | head -1 > /root/local-verity-hash
+  grep -q \"^[0-9a-f]\\{64\\}\\$\" /root/local-verity-hash || { echo bad-hash; cat /root/verity-format.log; exit 1; }
+  mount \${LOOP}p1 /mnt/esp
+  cp /root/visor-root.hashtree /mnt/esp/visor-root.hashtree
+  umount /mnt/esp; losetup -d \$LOOP
+  echo hash: \$(cat /root/local-verity-hash)
+"' || { echo "verity hashtree generation failed"; exit 2; }
+run "set -e; mkdir -p '$REPO_V'/build/session; cd /root/visor/mkosi; cp -L visor-g2.img '$REPO_V'/build/session/local-visor-g2.img; cp /root/local-vmlinuz '$REPO_V'/build/session/local-vmlinuz; cp /root/local-initrd '$REPO_V'/build/session/local-initrd; cp /root/local-verity-hash '$REPO_V'/build/session/local-verity-hash; ls -la '$REPO_V'/build/session/local-*" \
   || { echo "artifact copy-out FAILED"; exit 2; }
-echo "artifacts: build/session/local-visor-g2.img, local-vmlinuz, local-initrd"
+echo "artifacts: build/session/local-visor-g2.img, local-vmlinuz, local-initrd, local-verity-hash"
 echo "WSL SETUP: DONE"

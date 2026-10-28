@@ -1,0 +1,31 @@
+#!/bin/sh
+# visorverity — initramfs-tools hook: ship dm-verity into the initrd.
+#
+# it9: product boots verify the root through a hashtree pinned by the
+# kernel cmdline (root hash hex + fixed salt). The local-block script
+# opens the verified mapper before the root wait; this hook makes sure
+# the tools and modules it needs are in the initrd.
+PREREQ=""
+
+prereqs()
+{
+	echo "$PREREQ"
+}
+
+case "$1" in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+# veritysetup (cryptsetup-bin ships it) + its libs
+copy_exec /usr/sbin/veritysetup
+# device resolution + loop devices for the hashtree file on the ESP
+copy_exec /usr/sbin/findfs
+copy_exec /usr/sbin/losetup
+# ESP is vfat — usually a module, force it in
+manual_add_modules vfat fat
+manual_add_modules loop
