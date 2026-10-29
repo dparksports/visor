@@ -379,7 +379,9 @@ fi
 if [ -x /usr/local/bin/visor-timeline ]; then
   if out=$(/usr/local/bin/visor-timeline --render g6loop 2>&1) \
      && printf '%s' "$out" | grep -q 'run.resumed' \
-     && printf '%s' "$out" | grep -q 'human-approved'; then
+     && printf '%s' "$out" | grep -q 'human-approved' \
+     && sout=$(/usr/local/bin/visor-timeline --scrub g6loop --check 2>&1) \
+     && printf '%s' "$sout" | grep -q 'cursor model ok'; then
     mark "g6.timeline ok"
   else
     mark "g6.timeline fail"; FAIL=1

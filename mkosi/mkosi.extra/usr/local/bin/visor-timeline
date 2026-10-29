@@ -21,7 +21,7 @@ BROKER=/var/lib/visor
 hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
 hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
 
-usage() { echo "usage: visor-timeline [RUN | --render RUN [--from N]]" >&2; return 1; }
+usage() { echo "usage: visor-timeline [RUN | --render RUN [--from N] | --scrub RUN [--check]]" >&2; return 1; }
 
 # timeline records -> text. argv: DATAFILE [--from N] — the data rides a
 # file argument because `python3 - <<EOF` eats stdin (program source IS
@@ -119,6 +119,123 @@ PYEOF
   printf '%s' "$rid"
 }
 
+# ---- the scrubber (Layer 3): arrow-key stepping over the axis -------------
+# A cursor on the record axis: step record-by-record, read the focused
+# record's full payload in the detail pane. Same projection discipline —
+# zero authority, Ledger-free reads, render-only.
+#   --scrub RUN          interactive (needs a tty)
+#   --scrub RUN --check  headless: loads records, drives the cursor model
+#                        across every record, renders every detail pane;
+#                        exit 0 = the scrubber's data path is sound
+scrub_run() {  # RUN [check]
+  python3 - "$@" <<'PYEOF'
+import json, sys, subprocess, termios, tty, shutil
+
+BROKER = "/var/lib/visor"
+run_id, check = sys.argv[1], "--check" in sys.argv[2:]
+
+out = subprocess.run(
+    ["python3", "/opt/harnessOS/src/harness_cli.py", "--root", BROKER,
+     "--json", "journal", "tail", run_id, "-n", "400"],
+    capture_output=True, text=True)
+try:
+    recs = json.loads(out.stdout)["records"]
+except (ValueError, KeyError):
+    print("(journal unreadable)"); raise SystemExit(2)
+if not recs:
+    print("(no records)"); raise SystemExit(2)
+
+AMBER, GREEN, RED, CYAN, BOLD, OFF = ("\033[33m", "\033[32m", "\033[31m",
+                                      "\033[36m", "\033[1m", "\033[0m")
+
+def one_line(r):
+    p = r.get("payload") or {}
+    t = r["type"]
+    if t == "run.started":
+        return f"goal={str(p.get('goal',''))[:56]}"
+    if t == "run.resumed":
+        return f"{GREEN}── cut recovered, replay from seq {p.get('from_seq')}{OFF}"
+    if t == "intent.proposed":
+        it = p.get("intent") or {}
+        arg = (it.get("argv") or it.get("path") or it.get("url")
+               or it.get("skill_name") or "")
+        if isinstance(arg, list):
+            arg = " ".join(arg)
+        return f"{p.get('intent_id')} {it.get('kind','?')} {arg}".rstrip()
+    if t == "intent.asked":
+        return f"{AMBER}{p.get('intent_id')} → human queue: {p.get('reason')}{OFF}"
+    if t == "intent.admitted":
+        cap = p.get("capability", "")
+        col = GREEN if cap == "human-approved" else ""
+        return (f"{col}{p.get('intent_id')} capability={cap}{OFF}"
+                if col else f"{p.get('intent_id')} capability={cap}")
+    if t == "intent.denied":
+        return f"{RED}{p.get('intent_id')} denied: {p.get('reason')}{OFF}"
+    if t == "effect.executed":
+        rc = p.get("receipt") or {}
+        d = rc.get("exit_code", rc.get("bytes_written", "?"))
+        return f"{p.get('intent_id')} {rc.get('kind','?')} (exit {d})"
+    if t == "decision.human":
+        w = "approved" if p.get("approved") else "rejected"
+        c = GREEN if p.get("approved") else RED
+        return f"{c}{w} by operator — {p.get('ask_file')}{OFF}"
+    if t == "run.waiting":
+        return f"parked on {p.get('on')}"
+    if t == "run.finished":
+        return f"answer={str(p.get('answer',''))[:56]}"
+    if t == "model.turn":
+        return f"turn={p.get('index')}"
+    return ""
+
+def axis(idx, detail):
+    print(f"=== visorOS Timeline — run: {run_id} ===  "
+          f"{BOLD}rec {idx+1}/{len(recs)}{OFF}  {CYAN}[scrub]{OFF}")
+    for i, r in enumerate(recs):
+        cur = ">" if i == idx else " "
+        line = one_line(r)
+        print(f" {cur}{r['seq']:>4}  {r['type']:<17} {line}")
+    if detail:
+        p = json.dumps(recs[idx], indent=2, sort_keys=True)
+        print(f"{BOLD}── focused record {recs[idx]['seq']} ──{OFF}")
+        print(p[:1200])
+    print("[←/→] step   [Home/End] ends   [d] detail   [r] refresh   [q] close")
+
+# headless gate path: drive the cursor model across every record
+if check:
+    for i in range(len(recs)):
+        axis(i, True)
+    print(f"scrub check: {len(recs)} records, cursor model ok")
+    raise SystemExit(0)
+
+fd = sys.stdin.fileno()
+old = termios.tcgetattr(fd)
+try:
+    tty.setraw(fd)
+    idx, detail = 0, False
+    while True:
+        shutil.get_terminal_size()
+        print("\033[2J\033[H", end="")
+        axis(idx, detail)
+        ch = sys.stdin.read(1)
+        if ch == "q":
+            break
+        elif ch == "d":
+            detail = not detail
+        elif ch == "\x1b":
+            seq = sys.stdin.read(2)
+            if seq == "[D":
+                idx = max(0, idx - 1)
+            elif seq == "[C":
+                idx = min(len(recs) - 1, idx + 1)
+            elif seq in ("[H", "[1~"):
+                idx = 0
+            elif seq in ("[F", "[4~"):
+                idx = len(recs) - 1
+finally:
+    termios.tcsetattr(fd, termios.TCSADRAIN, old)
+PYEOF
+}
+
 case "${1:-}" in
   --render)
     # exactly: --render RUN  |  --render RUN --from N   (POSIX sh — no ${@:3})
@@ -138,6 +255,15 @@ case "${1:-}" in
     rc=$?
     rm -f "$t"
     exit $rc
+    ;;
+  --scrub)
+    if [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$3" = "--check" ]; }; then
+      :
+    else
+      usage; exit 1
+    fi
+    scrub_run "$2" "${3:-}"
+    exit $?
     ;;
   -h|--help) usage; exit 1 ;;
   '') RUN=$(latest_run) ;;
@@ -160,7 +286,7 @@ draw() {
     echo "  (no completed runs yet — the axis fills as agents work)"
   fi
   echo ""
-  echo "  [n] switch run   [u] show what a rewind would re-run   [r] refresh   [q] close"
+  echo "  [n] switch run   [u] show what a rewind would re-run   [s] scrub the axis   [r] refresh   [q] close"
 }
 
 while :; do
@@ -193,6 +319,13 @@ while :; do
       ;;
     n)
       [ -n "${2:-}" ] && RUN=$2 || echo "usage: n RUN"
+      ;;
+    s)
+      if [ -n "$RUN" ]; then
+        scrub_run "$RUN" </dev/tty >/dev/tty 2>&1 || echo "scrub needs a tty (try: visor-timeline --scrub $RUN)"
+      else
+        echo "usage: s (with a run loaded)"
+      fi
       ;;
     q|quit) exit 0 ;;
     '') ;;
