@@ -1,0 +1,39 @@
+#!/bin/bash
+# visor-ask-notify (Layer 3) — slide-in notifications for parked asks.
+# Session-autostarted as the desktop user (labwc autostart). Watches the
+# broker's approvals spool the egressd way (assume nothing about foreign
+# record shapes; only filenames; never die on someone else's data) and
+# raises a mako popup per NEW ask: the amber moment, delivered to the
+# corner of the eye even when no panel is open. The waybar module keeps
+# the standing count; this is the knock on the door.
+set -u
+SPOOL=/var/lib/visor/runs/approvals
+SEEN="$HOME/.local/state/visor/ask-notify.seen"
+mkdir -p "$HOME/.local/state/visor"
+touch "$SEEN"
+
+while :; do
+  for ask in "$SPOOL"/*.ask.json; do
+    [ -e "$ask" ] || continue
+    base=$(basename "$ask")
+    grep -qxF "$base" "$SEEN" && continue
+    echo "$base" >> "$SEEN"
+    # one honest line from the record, if it parses; the filename otherwise
+    SUM=$(python3 - "$ask" <<'PYEOF' 2>/dev/null
+import json, sys
+try:
+    r = json.load(open(sys.argv[1]))
+    g = r.get("goal") or r.get("summary") or r.get("intent") or ""
+    a = r.get("action") or r.get("argv") or ""
+    print(" ".join(str(x) for x in (g, a) if x)[:120])
+except Exception:
+    print("")
+PYEOF
+)
+    [ -n "$SUM" ] || SUM="$base"
+    notify-send -u critical -t 0 -a visorOS \
+      "Agent asking your permission" "$SUM" 2>/dev/null || true
+  done
+  # the seen list forgets nothing; asks are consumed on decision
+  sleep 2
+done

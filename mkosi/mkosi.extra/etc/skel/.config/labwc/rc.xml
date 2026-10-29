@@ -41,6 +41,8 @@
     <keybind key="W-c"><action name="Execute" command="foot /usr/local/bin/visor-consent"/></keybind>
     <!-- Win+T: Timeline — the run journal as a scrub axis (G6) -->
     <keybind key="W-t"><action name="Execute" command="foot /usr/local/bin/visor-timeline"/></keybind>
+    <!-- Win+G: Agent Center — give an agent a task (Layer 3); "g" for give -->
+    <keybind key="W-g"><action name="Execute" command="foot /usr/local/bin/visor-agent-center"/></keybind>
     <!-- Win+Shift+S: region screenshot (agent replay clips come from here) -->
     <keybind key="W-S-s"><action name="Execute" command="/usr/local/bin/visor-screenshot"/></keybind>
   </keyboard>

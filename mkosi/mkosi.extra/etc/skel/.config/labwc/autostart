@@ -7,3 +7,7 @@ mkdir -p "$HOME/.local/state/visor"
 swaybg -c '#1e1e1e' &
 waybar >> "$HOME/.local/state/visor/waybar.log" 2>&1 &
 foot /usr/local/bin/visor-welcome &
+# Layer 3: slide-in ask notifications (mako renders; the watcher polls
+# the broker's approvals spool — the egressd pattern, filenames only)
+mako --font "sans-serif 11" --background "#3b2f00" --border-color "#e5a50a" --default-timeout 10000 &
+/usr/local/bin/visor-ask-notify &

@@ -77,12 +77,22 @@ Ctrl+Alt+G again releases the keyboard when you want your PC back:
 | Try this | What you get |
 |---|---|
 | Click **Start** (bottom-left), type `firefox` | The built-in browser opens. Note: web pages won't load — visorOS blocks all internet by default. That's the safety fence doing its job. |
-| **⊞ + K** | The **review cards** — where the AI assistants ask your permission before doing anything risky. Usually shows "no pending approvals": that means nobody is asking you anything right now. |
+| **⊞ + G** | The **Agent Center** — give an AI assistant a task. Pick one from the safe list (write a note, collect a system report, run a timer) and watch what happens: the assistant **asks your permission first** — an amber popup slides in and the taskbar lights up. |
+| Approve the ask (click the amber taskbar item, press `y`) | The task runs and finishes. The note/report lands where the task said; the popup was the assistant knocking. |
+| **⊞ + K** | The **review cards** — where the AI assistants ask your permission before doing anything risky. If you just approved a task, its story is here. Usually shows "no pending approvals": nobody is asking right now. |
 | **⊞ + H** | The **Agent Hub** — a dashboard of the assistants: how many runs, what they were allowed to do, and a stop button. |
-| **⊞ + T** | The **Timeline** — the activity log drawn as a story: what was asked, what was allowed, what happened. Green = approved, red = blocked. |
+| **⊞ + T** | The **Timeline** — the activity log drawn as a story: what was asked, what was allowed, what happened. Green = approved, red = blocked. Your approved task is in here, with the decision you made on the record. |
 | **⊞ + C** | The **consent view** — exactly what the last assistant was and wasn't allowed to do. |
 | **⊞ + A** | The **agent store** — the list of installed assistant skills. |
 | Click **Start** → any app | A normal desktop menu. Feel free to explore; you can't break anything. |
+
+**The one-minute story this preview tells:** press **⊞ + G**, pick task 1
+("write a welcome note"), press Enter. An amber popup appears — the
+assistant asking. Click the amber taskbar item, press `y`. Go back to
+the Agent Center: the task finished. Press **⊞ + T**: there's the whole
+conversation — asked, approved, executed — in a log that can't be
+quietly rewritten. That loop — *ask, decide, act, record* — is the
+whole product.
 
 ## When you're done
 

@@ -689,6 +689,67 @@ else
   mark "g6.discover fail"; FAIL=1
 fi
 
+# ---- G6: Agent Center (Layer 3) — give an agent a task, live ----
+# The desktop run-spawn surface, proven through the REAL path: the
+# desktop user raises the validated --run lever via sudo, the task
+# parks on its ask, the review surface decides, the run resumes to a
+# verified journal. This is daily-driver step 7, automated.
+if [ -x /usr/local/bin/visor-agent-center ] \
+   && grep -q 'visor.test=1' /proc/cmdline 2>/dev/null; then
+  G6C=0
+  CLOG=/tmp/g6center.log
+  : > "$CLOG"
+  /usr/local/bin/visor-agent-center --status >> "$CLOG" 2>&1 || G6C=1
+  rm -f /var/lib/visor/runs/approvals/center-*.ask.json
+  # the real lever, as the real desktop user; task 1 asks before acting
+  runuser -u visor -- sudo -n /usr/local/bin/visor-agent-center --run 1 \
+    >> "$CLOG" 2>&1 &
+  CDRILL=$!
+  i=0
+  while [ $i -lt 40 ]; do
+    ls /var/lib/visor/runs/approvals/center-*.ask.json >/dev/null 2>&1 && break
+    sleep 1; i=$((i+1))
+  done
+  if ls /var/lib/visor/runs/approvals/center-*.ask.json >/dev/null 2>&1; then
+    runuser -u visor -- sudo -n /usr/local/bin/visor-agent-panel --decide 1 --approve \
+      >> "$CLOG" 2>&1 || G6C=1
+  else
+    echo "center task never parked its ask" >> "$CLOG"; G6C=1
+  fi
+  # the center's waiter resumes the run once decided; give it the window
+  i=0
+  while [ $i -lt 60 ]; do
+    if ls /var/lib/visor/runs/center-*/journal.jsonl >/dev/null 2>&1 \
+       && grep -q 'run.finished' /var/lib/visor/runs/center-*/journal.jsonl 2>/dev/null; then
+      break
+    fi
+    sleep 2; i=$((i+2))
+  done
+  wait "$CDRILL" 2>/dev/null || true
+  RID=$(ls -1t /var/lib/visor/runs 2>/dev/null | grep -v approvals | grep '^center-' | head -1)
+  if [ -n "$RID" ] \
+     && p journal verify "$RID" >> "$CLOG" 2>&1 \
+     && grep -q 'run.finished' "/var/lib/visor/runs/$RID/journal.jsonl"; then
+    :
+  else
+    echo "center run did not finish+verify ($RID)" >> "$CLOG"; G6C=1
+  fi
+  if [ "$G6C" = 0 ]; then
+    mark "g6.center ok"
+  else
+    mark "g6.center fail"; FAIL=1
+    cat "$CLOG" > /dev/console 2>&1 || true
+  fi
+fi
+
+# ---- G6: ask notifications (Layer 3) — the popup plumbing is alive ----
+if pgrep -x mako >/dev/null 2>&1 \
+   && pgrep -f 'visor-ask-notify' >/dev/null 2>&1; then
+  mark "g6.notify ok"
+else
+  mark "g6.notify fail"; FAIL=1
+fi
+
 # hardening posture re-asserted inside the full image
 HF=0
 for kv in "kernel.kptr_restrict 2" "kernel.dmesg_restrict 1" \
