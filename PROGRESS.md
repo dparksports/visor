@@ -1679,3 +1679,31 @@ upstream seam territory (BROKER-SEAM rule 2, propose-never-fork); the
 decision socket (issue #1) retires the sudo levers the same way. The
 sudo levers themselves still run as root by design — that is the
 validated-raise surface.
+
+### Day 11 — it11 Agent Center: CODE COMPLETE on the branch; build blocked on the machine
+
+Layer 3 v0 is written and committed (branch it11-agent-center): the
+Agent Center (Win+G, governed task allowlist — note/report/timer — each
+asking before it acts, the validated --run sudo lever, ask-wait-resume
+UX), slide-in ask notifications (mako-notifier + the approvals-spool
+watcher), Start-menu entry, g6.center (drives the REAL lever as the
+REAL desktop user — daily-driver step 7, automated) and g6.notify
+witnesses, marker lists, and the TEST-DRIVE tour with the one-minute
+story. Round 1 taught Debian's package name (mako-notifier, not mako).
+
+Then the builder VM's network DIED at the Windows level: WSL stopped
+injecting eth0's address on boot (DNS via 10.255.255.254 still works —
+that path is local to WSL), and with a manual static address the
+external NAT path times out — the Hyper-V firewall/WinNat forwarding
+is wedged. Four bounces, mirrored mode (refused: host IPv6 is disabled
+in an unsupported way), and an HNS restart (refused: needs admin)
+later, the honest state is: apt cannot fetch, so no image can build,
+so no witness can run, so nothing lands on main (boot is sacred —
+unwitnessed code does not merge).
+
+The user's lever, when at the machine: an elevated
+`Restart-Service hns; Restart-Service winnat` (or a Windows reboot),
+then `wsl --shutdown` and one more bounce. The resume is one command:
+rebuild the branch (build/wsl/exp_build.sh it11-agent-center +
+exp_extract.sh), run scripts/local_verify.sh exp, and land per the
+usual ritual if 4/4 green.
