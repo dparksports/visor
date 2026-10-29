@@ -1,7 +1,7 @@
 # Proposal: a broker-owned decision socket (upstream harnessOS)
 
 visor's artifact of record for this proposal; to be filed upstream as an
-issue against dparksports/harnessOS. Not a fork: nothing here is
+issue against dparksports/harnessOS (FILED: harnessOS#2). Not a fork: nothing here is
 implemented visor-side, and nothing changes until upstream ships it.
 
 ## Motivation (from consuming harnessOS as a desktop trust service)

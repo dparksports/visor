@@ -1,7 +1,7 @@
 # Proposal: an unprivileged run-worker execution path (upstream harnessOS)
 
 visor's artifact of record for this proposal; to be filed upstream as an
-issue against dparksports/harnessOS. Not a fork: nothing here is
+issue against dparksports/harnessOS (FILED: harnessOS#3; companion to #2). Not a fork: nothing here is
 implemented visor-side, and nothing changes until upstream ships it.
 Aligned against upstream @ 70fce74 (post-Day-15); the premises were
 re-verified there (Ledger still opens O_RDWR at src/ledger.py:131; the
