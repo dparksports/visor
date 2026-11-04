@@ -169,7 +169,7 @@ jobs:
             -accel tcg \
             -kernel /tmp/visor-vmlinuz \
             -initrd /tmp/visor-initrd \
-            -append "root=PARTLABEL=root-x86-64 rw console=ttyS0 visor.test=1" \
+            -append "root=PARTLABEL=root-x86-64 rw console=ttyS0 visor.test=1 visor.brokertest=1" \
             -drive file="$IMG",format=raw \
             -display none -monitor none \
             -serial file:build-g2-serial.log \
@@ -186,9 +186,19 @@ jobs:
             echo "no screenshot block in serial log"
           fi
           # G2 gate: all markers + memory budget (total-available < 512 MiB)
+          # audit finding 1a: CI grepped NO g5/g6 markers — CI-green could
+          # not prove the broker/product surface; the full marker set rides
+          # this boot now (parity with the local witness)
           ok=1
           for m in "VISOR G2 USERSPACE READY" "g2.firefox_policy ok" \
                    "g2.nft_default_drop ok" "g2.loginbin ok" "g2.compositor ok" "g2.waybar ok" \
+                   "g2.autostart ok" "g2.screenshot ok" \
+                   "g5.three_beats ok" "g5.chain_ok" "g5.broker_nonroot ok" \
+                   "g6.review ok" "g6.perms ok" "g6.loop ok" "g6.timeline ok" \
+                   "g6.consent ok" "g6.kill ok" "g6.egress ok" "g6.vm ok" \
+                   "g6.store ok" "g6.discover ok" "g6.egressd ok" \
+                   "g6.center ok" "g6.notify ok" \
+                   "g6.broker ok" "g6.panel ok" "g6.hub ok" \
                    "VISOR G2 HARDENING PASS" "VISOR G2 READY"; do
             grep -aq "$m" build-g2-serial.log || { echo "G2: missing marker: $m"; ok=0; }
           done
@@ -261,6 +271,11 @@ jobs:
         run: timeout 1500 python3 scripts/live_smoke.py --out build/live
       - name: G3 appliance gate (A/B slots + atomic update + rollback)
         run: python3 test/gate_g3.py
+      - name: Static repo audit (contract symmetry, promise mapping)
+        # gate_audit.py: marker emit/grep symmetry, exit-code contract,
+        # device hardcodes, unit cycles, choreography drift, keybind ->
+        # binary -> menu -> package promises. Static, runs before boots.
+        run: python3 test/gate_audit.py
       - name: G5 broker gate (harnessOS trust kernel in-image)
         run: python3 test/gate_g5.py
       - name: G4 VM gate (fenced guest boots in-image)
