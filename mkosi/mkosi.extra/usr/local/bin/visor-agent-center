@@ -1,0 +1,167 @@
+#!/bin/bash
+# visorOS Agent Center v0 (Layer 3) — give an agent a task.
+# Win+G opens this in a foot window (labwc rc.xml binds W-g: "give").
+#
+# The center is the desktop's run-spawn surface: a governed, numbered
+# allowlist of tasks (goal + argv + capability, each asking permission
+# before it acts — the consent loop IS the demo). It renders broker
+# status like the hub does; its one write is `--run N`, validated
+# against the allowlist and raised through the narrow sudoers lever
+# when not root. Arbitrary commands are not submittable by design —
+# widening the allowlist is a product decision, not a user input.
+#
+#   (no args)   interactive center
+#   --status    data-path check (gates): every query must exit 0 clean
+#   --run N     submit allowlist task N (waits out the ask, resumes,
+#               reports the journal tail)
+# Exit codes: 0 ok, 1 usage, 2 failure.
+set -u
+BROKER=/var/lib/visor
+# logs/last-run state: NOT $HOME — the --run lever executes as root via
+# sudo (env_reset), where HOME is /root; the interactive session reads
+# the same paths as the desktop user via others-bits
+STATE="${VISOR_CENTER_STATE:-/tmp/visor-center}"
+
+case "$0" in
+  */*) SELF=$(readlink -f "$0") ;;
+  *)   SELF=$(command -v "$0") ;;
+esac
+
+hc()  { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" "$@"; }
+hcj() { python3 /opt/harnessOS/src/harness_cli.py --root "$BROKER" --json "$@"; }
+
+usage() { echo "usage: visor-agent-center [--status | --run N]" >&2; return 1; }
+
+# ---- the governed allowlist: goal, argv (sh -c string), capability ----
+task_count() { echo 3; }
+task_goal() {
+  case "$1" in
+    1) echo "write a welcome note" ;;
+    2) echo "collect a system report" ;;
+    3) echo "run a 30s countdown timer" ;;
+    *) return 1 ;;
+  esac
+}
+task_cmd() {
+  case "$1" in
+    1) echo "printf 'visorOS: an agent wrote this note after you said yes.\n' > /tmp/center-note.txt" ;;
+    2) echo "uname -a; free -m | head -3" ;;
+    3) echo "sleep 30" ;;
+    *) return 1 ;;
+  esac
+}
+task_cap() {
+  case "$1" in
+    1|2) echo "sh" ;;
+    3)   echo "sleep" ;;
+    *)   return 1 ;;
+  esac
+}
+
+status_view() {
+  echo "== visorOS Agent Center =="
+  hc metrics 2>/dev/null | head -6 || { echo "(broker metrics unavailable)"; return 2; }
+  echo "-- recent runs --"
+  ls -1t "$BROKER/runs" 2>/dev/null | grep -v approvals | head -5 || echo "(none yet)"
+}
+
+do_status() {
+  hc metrics >/dev/null 2>&1 || return 2
+  ls -d "$BROKER/runs" >/dev/null 2>&1 || return 2
+  echo "center: data paths ok"
+}
+
+# submit + wait out the ask + resume + report. The ask/decide/resume
+# shape is the proven g6.loop pattern wrapped in UX: submit parks on the
+# monitor-escalated ask; the human decides in the review surface
+# (Win+K / the slide-in); resubmission resumes the journaled run.
+do_run() {
+  n=$1
+  task_goal "$n" >/dev/null || { echo "center: no task $n" >&2; return 1; }
+  GOAL=$(task_goal "$n"); CMD=$(task_cmd "$n"); CAP=$(task_cap "$n")
+  if [ "$(id -u)" != 0 ]; then
+    exec sudo -n "$SELF" --run "$n"
+  fi
+  RID="center-$(date +%s)"
+  SF=$(mktemp /tmp/center-steps.XXXXXX.json)
+  # argv as a JSON array via python (no jq in-image)
+  python3 - "$SF" "$CMD" <<'PYEOF'
+import json, sys
+steps = [{"kind": "intent",
+          "intent": {"kind": "run_command", "argv": ["sh", "-c", sys.argv[2]]}},
+         {"kind": "final", "answer": "center task done"}]
+json.dump(steps, open(sys.argv[1], "w"))
+PYEOF
+  mkdir -p "$STATE"
+  echo "$RID" > "$STATE/center-last-run"
+  echo "center: submitting '$GOAL' (run $RID) — it will ASK before it acts"
+  # NO --cap on submit: a pre-granted capability satisfies the intent and
+  # the run executes WITHOUT asking (the g6.center round-1 find — 7 records,
+  # verified, zero asks). The ask IS the product; the human's approval
+  # grants the capability ($CAP documents what approval confers).
+  ( hc run submit --goal "$GOAL" --steps-file "$SF" --run-id "$RID" \
+      --ask-on run_command \
+      > "$STATE/center-$RID.log" 2>&1 ) &
+  SUB=$!
+  # wait for the ask to park (the popup + Win+K carry it to the human)
+  i=0
+  while [ $i -lt 30 ]; do
+    ls "$BROKER/runs/approvals/$RID".*.ask.json >/dev/null 2>&1 && break
+    sleep 1; i=$((i+1))
+  done
+  if ls "$BROKER/runs/approvals/$RID".*.ask.json >/dev/null 2>&1; then
+    echo "center: parked on an ASK — approve it in the review surface (Win+K)"
+    echo "center: waiting for your decision..."
+  else
+    echo "center: no ask parked (check $STATE/center-$RID.log)"; kill "$SUB" 2>/dev/null; return 2
+  fi
+  # human decided when the ask file is consumed; resume to completion
+  i=0
+  while [ $i -lt 120 ]; do
+    ls "$BROKER/runs/approvals/$RID".*.ask.json >/dev/null 2>&1 || break
+    sleep 2; i=$((i+2))
+  done
+  kill "$SUB" 2>/dev/null
+  echo "center: resuming the journaled run"
+  hc run submit --goal "$GOAL" --steps-file "$SF" --run-id "$RID" \
+     >> "$STATE/center-$RID.log" 2>&1
+  if [ -f "$BROKER/runs/$RID/journal.jsonl" ] \
+     && hc journal verify "$RID" >/dev/null 2>&1; then
+    echo "center: DONE — journal verified. The story (Win+T):"
+    tail -3 "$BROKER/runs/$RID/journal.jsonl"
+    rm -f "$SF"
+    return 0
+  fi
+  echo "center: run did not complete cleanly — see $STATE/center-$RID.log" >&2
+  rm -f "$SF"
+  return 2
+}
+
+interactive() {
+  status_view
+  echo
+  echo "-- give an agent a task --"
+  n=$(task_count)
+  i=1
+  while [ $i -le $n ]; do
+    printf '  %d) %s\n' "$i" "$(task_goal $i)"
+    i=$((i+1))
+  done
+  echo "  q) quit"
+  printf 'choice: '
+  read -r c
+  case "$c" in
+    q|Q|"") return 0 ;;
+    *[!0-9]*) echo "center: numbers only" >&2; return 1 ;;
+  esac
+  [ "$c" -ge 1 ] && [ "$c" -le "$n" ] || { echo "center: no task $c" >&2; return 1; }
+  do_run "$c"
+}
+
+case "${1:-}" in
+  "") interactive ;;
+  --status) do_status ;;
+  --run) [ $# -eq 2 ] || { usage; exit 1; }; do_run "$2" ;;
+  -h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

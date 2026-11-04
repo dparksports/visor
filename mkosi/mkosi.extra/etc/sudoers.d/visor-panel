@@ -11,3 +11,6 @@ visor ALL=(root) NOPASSWD: /usr/local/bin/visor-agent-hub --kill *
 # Agent store: governed install submits (package.install via allow_install)
 visor ALL=(root) NOPASSWD: /usr/local/bin/visor-store --install *
 
+# Agent Center submit lever: task numbers are validated against the
+# center's own governed allowlist before this rule is ever reached
+visor ALL=(root) NOPASSWD: /usr/local/bin/visor-agent-center --run *

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Agent Center
+Comment=Give an agent a task (it asks before it acts)
+Exec=foot /usr/local/bin/visor-agent-center
+Icon=utilities-terminal
+Categories=System;Utility;
+Terminal=false
