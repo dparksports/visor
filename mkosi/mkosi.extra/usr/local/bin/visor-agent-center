@@ -95,8 +95,12 @@ PYEOF
   mkdir -p "$STATE"
   echo "$RID" > "$STATE/center-last-run"
   echo "center: submitting '$GOAL' (run $RID) — it will ASK before it acts"
+  # NO --cap on submit: a pre-granted capability satisfies the intent and
+  # the run executes WITHOUT asking (the g6.center round-1 find — 7 records,
+  # verified, zero asks). The ask IS the product; the human's approval
+  # grants the capability ($CAP documents what approval confers).
   ( hc run submit --goal "$GOAL" --steps-file "$SF" --run-id "$RID" \
-      --cap "allow_commands=$CAP" --ask-on run_command \
+      --ask-on run_command \
       > "$STATE/center-$RID.log" 2>&1 ) &
   SUB=$!
   # wait for the ask to park (the popup + Win+K carry it to the human)
@@ -120,7 +124,7 @@ PYEOF
   kill "$SUB" 2>/dev/null
   echo "center: resuming the journaled run"
   hc run submit --goal "$GOAL" --steps-file "$SF" --run-id "$RID" \
-     --cap "allow_commands=$CAP" >> "$STATE/center-$RID.log" 2>&1
+     >> "$STATE/center-$RID.log" 2>&1
   if [ -f "$BROKER/runs/$RID/journal.jsonl" ] \
      && hc journal verify "$RID" >/dev/null 2>&1; then
     echo "center: DONE — journal verified. The story (Win+T):"
