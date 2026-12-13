@@ -62,3 +62,9 @@ test/       exit-criteria assertions (growing per gate)
 
 House style: `0` ok, `1` usage, `2` failure. Every script obeys it; CI gates
 on it.
+
+---
+
+Copyright © 2026 Dan Park.
+Released under the [Apache License 2.0](LICENSE).
+Made with ❤️ in California.
