@@ -39,7 +39,7 @@ author's daily-driver session on hardware
 ([docs/DAILY-DRIVER.md](docs/DAILY-DRIVER.md)) — see
 [PROGRESS.md](PROGRESS.md) and the ladder below.
 
-Artifacts: the `v0.1.0` tag carries no attached assets; the rolling
+Artifacts: the `v2026.10.26` tag carries no attached assets; the rolling
 pre-release `rig-latest` holds the rig-built `local-initrd`, `local-vmlinuz`
 and `local-visor-g2.img.gz`, and the full mkosi appliance image is built on
 every CI run.
